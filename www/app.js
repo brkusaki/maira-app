@@ -102,13 +102,17 @@ const CAP = window.Capacitor;
 const NATIVO = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
 const plugin = n => NATIVO ? (CAP.Plugins[n] || CAP.registerPlugin(n)) : null;
 const LN = plugin('LocalNotifications');
+let NATIVO_BUILD = 0;
+const temSomAlarme = () => NATIVO_BUILD >= 14; // APK com res/raw/alarme.wav
+const canalAlarme = () => temSomAlarme() ? 'alarme2' : 'maira';
 const N = {
   timeouts: [],
   async iniciar() {
     if (!LN) return;
     try { await LN.createChannel({ id: 'maira', name: 'Lembretes', description: 'Mamadas, remédios e lembretes', importance: 5, visibility: 1, vibration: true }); } catch {}
     try { await LN.createChannel({ id: 'urgente', name: 'Alertas de parto', importance: 5, visibility: 1, vibration: true }); } catch {}
-    try { await LN.createChannel({ id: 'alarme2', name: 'Alarmes (mamada, fralda, remédios)', description: 'Toca com som de alarme', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
+    try { const inf = await plugin('App').getInfo(); NATIVO_BUILD = +inf.build || 0; } catch {}
+    if (temSomAlarme()) try { await LN.createChannel({ id: 'alarme2', name: 'Alarmes (mamada, fralda, remédios)', description: 'Toca com som de alarme', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
     try { await LN.registerActionTypes({ types: [
       { id: 'MAMADA', actions: [{ id: 'iniciar', title: 'Começou a mamar' }, { id: 'adiar', title: 'Adiar 15 min' }] },
       { id: 'FRALDA', actions: [{ id: 'xixi', title: 'Xixi' }, { id: 'coco', title: 'Cocô' }, { id: 'seca', title: 'Estava seca' }] },
@@ -177,7 +181,7 @@ function listaNotificacoes() {
       const ad = DEV.adiado.mamada; let at = u.ini + cfg.intervaloMamada * MIN;
       if (ad && ad.base === u.id && ad.ate > at) at = ad.ate;
       const body = `A última começou às ${hora(u.ini)}.` + (prox ? ` Comece pelo lado ${ladoNome(prox)}.` : '');
-      const base = { tab: 'maya', sub: 'mamadas', canal: 'alarme2', acao: 'MAMADA' };
+      const base = { tab: 'maya', sub: 'mamadas', canal: canalAlarme(), acao: 'MAMADA' };
       L.push(Object.assign({ id: 1, at, title: `Hora da mamada da ${cfg.bebe} 🍼`, body }, base));
       if (AL.mamadaInsistir) { L.push(Object.assign({ id: 2, at: at + 5 * MIN, title: `Já começou a mamada? 🍼`, body }, base)); L.push(Object.assign({ id: 3, at: at + 10 * MIN, title: `Lembrete: mamada da ${cfg.bebe} 🍼`, body }, base)); }
     }
@@ -189,13 +193,13 @@ function listaNotificacoes() {
     let at = ult + (AL.fraldaHoras || 3) * H;
     const ad = DEV.adiado.fralda; if (ad && ad.base === ult && ad.ate > at) at = ad.ate;
     if (!AL.fraldaNoite) { const d = new Date(at), h = d.getHours(); if (h >= 23 || h < 6) { if (h >= 23) d.setDate(d.getDate() + 1); d.setHours(6, 0, 0, 0); at = +d; } }
-    const base = { tab: 'maya', sub: 'fraldas', canal: 'alarme2', acao: 'FRALDA' };
+    const base = { tab: 'maya', sub: 'fraldas', canal: canalAlarme(), acao: 'FRALDA' };
     const body = uf ? `A última troca foi às ${hora(uf.t)}.` : 'Hora de dar uma olhadinha.';
     L.push(Object.assign({ id: 10, at, title: 'Conferir a fralda da ' + cfg.bebe + ' 👶', body }, base));
     L.push(Object.assign({ id: 11, at: at + 15 * MIN, title: 'Já conferiu a fralda? 👶', body }, base));
   }
   // Remédios
-  const rc = DEV.alarmes.remedios ? 'alarme2' : 'maira';
+  const rc = DEV.alarmes.remedios ? canalAlarme() : 'maira';
   S.rem.filter(r => r.ativo !== false).forEach((r, i) => {
     const quem = r.quem === 'bebe' ? cfg.bebe : cfg.mae;
     const title = `💊 ${r.nome}` + (r.dose ? ` — ${r.dose}` : ''); const body = `Remédio de ${quem}. Toque para marcar que tomou.`;
@@ -1335,7 +1339,7 @@ const A = {
   fotoMaya: () => { localStorage.removeItem('maira:fundo'); cfg.semFundo = false; salvar(); render(); },
   tema: el => { cfg.tema = el.dataset.t; salvar(); render(); },
   notifPedir: async () => { const ok = await N.pedir(); toast(ok ? 'Notificações ativadas 🔔' : 'Permissão negada: libere nas configurações do Android'); render(); },
-  notifTeste: async () => { await N.pedir(); await N.agora(`Hora da mamada da ${cfg.bebe} 🍼`, 'Teste do alarme: os botões aparecem quando você puxa a notificação pra baixo.', 'maya', 'mamadas', 'alarme2', 'MAMADA'); toast('Alarme enviado!'); },
+  notifTeste: async () => { await N.pedir(); await N.agora(`Hora da mamada da ${cfg.bebe} 🍼`, 'Teste do alarme: os botões aparecem quando você puxa a notificação pra baixo.', 'maya', 'mamadas', canalAlarme(), 'MAMADA'); toast('Alarme enviado!'); },
   // Nascimento
   nasceu: () => modal(`<h2>🎉 A ${esc(cfg.bebe)} nasceu!</h2><label>Data e hora</label><input id="nH" type="datetime-local" value="${paraInput(Date.now())}">
     <div class="grade"><div><label>Peso (g)</label><input id="nP" type="number" inputmode="numeric" placeholder="3200"></div><div><label>Comprimento (cm)</label><input id="nC" type="number" inputmode="decimal" placeholder="49"></div></div>
