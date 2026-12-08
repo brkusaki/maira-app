@@ -299,7 +299,7 @@ function vInicio() {
   let h = cardAtualizacao();
   const g = gestacao();
   if (S.ativo.contr) h += banner('timer', 'alerta', 'Contração em andamento', S.ativo.contr, 'data-a="ir" data-tab="parto" data-sub="contr"');
-  if (S.ativo.mamada) h += banner('milk', 'rosa', 'Mamando · ' + ladoNome(S.ativo.mamada.lado), S.ativo.mamada.ini, 'data-a="ir" data-tab="maya" data-sub="mamadas"');
+  if (S.ativo.mamada) { const a = S.ativo.mamada; h += `<button class="card linha entre" data-a="ir" data-tab="maya" data-sub="mamadas"><span class="linha"><i class="bolha b-rosa">${ic('milk')}</i><b>${a.desde ? 'Mamando · ' + ladoNome(a.lado) : 'Mamada pausada'}</b></span><b class="num" ${a.desde ? `data-desde="${a.desde}" data-base="${a.segE + a.segD}"` : ''}>${crono(a.segE + a.segD)}</b></button>`; }
   if (S.ativo.sono) h += banner('moon', 'lilas', esc(cfg.bebe) + ' dormindo', S.ativo.sono, 'data-a="ir" data-tab="maya" data-sub="sono"');
   if (S.ativo.chutes) h += banner('footprints', 'ouro', `Movimentos: ${S.ativo.chutes.n}/10`, S.ativo.chutes.ini, 'data-a="ir" data-tab="parto" data-sub="chutes"');
 
@@ -391,8 +391,9 @@ function vMamadas() {
     const segE = a.segE + (a.lado === 'E' && a.desde ? Date.now() - a.desde : 0);
     const segD = a.segD + (a.lado === 'D' && a.desde ? Date.now() - a.desde : 0);
     h += `<div class="card" style="text-align:center">
-      <div class="mute">Mamando desde ${hora(a.ini)}</div>
-      <div class="grande num" data-desde="${a.ini}"></div>
+      <div class="mute">Começou às ${hora(a.ini)} · <button class="link" data-a="mCorrigir">corrigir horário</button></div>
+      <div class="grande num" ${a.desde ? `data-desde="${a.desde}" data-base="${a.segE + a.segD}"` : ''}>${crono(segE + segD)}</div>
+      ${a.desde ? '' : '<div class="tag" style="margin-top:4px">Pausada</div>'}
       <div class="grade" style="margin:12px 0">
         <button class="acao" data-a="mLado" data-l="E" style="${a.lado === 'E' ? 'border:2px solid var(--rosa)' : ''}"><i class="bolha b-rosa">${ic('heart')}</i>Esquerdo<b class="num" ${a.lado === 'E' && a.desde ? `data-desde="${a.desde}" data-base="${a.segE}"` : ''}>${crono(segE)}</b></button>
         <button class="acao" data-a="mLado" data-l="D" style="${a.lado === 'D' ? 'border:2px solid var(--rosa)' : ''}"><i class="bolha b-rosa">${ic('heart')}</i>Direito<b class="num" ${a.lado === 'D' && a.desde ? `data-desde="${a.desde}" data-base="${a.segD}"` : ''}>${crono(segD)}</b></button>
@@ -407,7 +408,8 @@ function vMamadas() {
         <button class="btn ${sug === 'E' ? '' : 'sec'}" style="min-height:64px" data-a="mIni" data-l="E">Esquerdo</button>
         <button class="btn ${sug === 'D' ? '' : 'sec'}" style="min-height:64px" data-a="mIni" data-l="D">Direito</button>
       </div>
-      <div class="grade"><button class="btn sec" data-a="mManual" data-t="mamadeira">${ic('milk')} Mamadeira</button><button class="btn sec" data-a="mManual" data-t="peito">${ic('notebook-pen')} Anotar</button></div></div>`;
+      <button class="btn sec bloco" data-a="mManual" data-t="peito">${ic('notebook-pen')} Anotar mamada que já passou</button>
+      <button class="btn sec bloco" style="margin-top:8px" data-a="mManual" data-t="mamadeira">${ic('milk')} Anotar mamadeira</button></div>`;
   }
   if (nascida()) h += linhaDia();
   const l = ult24(S.mam);
@@ -423,9 +425,10 @@ function vMamadas() {
   h += historico(ultimos(S.mam).slice(0, 30), m => `<span><b>${dataHora(m.ini)}</b><br><small>${m.tipo === 'peito' ? `E ${dur(m.segE || 0)} · D ${dur(m.segD || 0)} · terminou ${ladoNome(m.ladoFim)}` : 'Mamadeira ' + (m.ml || '?') + ' ml'}</small></span>`, 'mam');
   return h;
 }
+const EDITAVEIS = ['mam', 'fr', 'sono'];
 function historico(itens, linha, col) {
   if (!itens.length) return '';
-  return `<div class="card"><h3>Histórico</h3><ul class="lista">${itens.map(x => `<li>${linha(x)}<button class="btn sec mini" data-a="apagar" data-col="${col}" data-id="${x.id}">${ic('trash-2')}</button></li>`).join('')}</ul></div>`;
+  return `<div class="card"><h3>Histórico</h3><ul class="lista">${itens.map(x => `<li>${EDITAVEIS.includes(col) ? `<span class="editavel" data-a="editar" data-col="${col}" data-id="${x.id}">${linha(x)}</span>` : linha(x)}<button class="btn sec mini" data-a="apagar" data-col="${col}" data-id="${x.id}">${ic('trash-2')}</button></li>`).join('')}</ul></div>`;
 }
 
 function vFraldas() {
@@ -433,9 +436,10 @@ function vFraldas() {
   const esp = Math.min(6, iv.diaVida);
   const x = fh.filter(f => f.xixi).length;
   let h = `<div class="grade3">
-    <button class="acao" data-a="fralda" data-x="1" data-c="0"><span>💧</span>Xixi</button>
-    <button class="acao" data-a="fralda" data-x="0" data-c="1"><span>💩</span>Cocô</button>
-    <button class="acao" data-a="fralda" data-x="1" data-c="1"><span>💧💩</span>Os dois</button></div>
+    ${tile('droplet', 'azul', 'Xixi', 'data-a="fralda" data-x="1" data-c="0"')}
+    ${tile('coco', 'ouro', 'Cocô', 'data-a="fralda" data-x="0" data-c="1"')}
+    ${tile('droplets', 'verde', 'Os dois', 'data-a="fralda" data-x="1" data-c="1"')}</div>
+    <button class="btn sec bloco" style="margin-top:10px" data-a="frManual">${ic('notebook-pen')} Anotar com outro horário</button>
     <div class="card"><h3>Hoje</h3><p>💧 Xixi: <b>${x}</b> <span class="mute">(esperado ${esp}+ no ${iv.diaVida}º dia)</span> · 💩 Cocô: <b>${fh.filter(f => f.coco).length}</b></p>
     <div class="barra"><i style="width:${Math.min(100, x / esp * 100)}%"></i></div><p class="mute" style="margin-top:10px">${C.fraldaDica}</p></div>`;
   h += historico(ultimos(S.fr, 't').slice(0, 30), f => `<span><b>${dataHora(f.t)}</b> ${f.xixi ? '💧' : ''}${f.coco ? '💩' : ''}${f.cor ? ' <small>' + esc(f.cor) + '</small>' : ''}</span>`, 'fr');
@@ -446,6 +450,7 @@ function vSono() {
   const a = S.ativo.sono;
   const l = ult24(S.sono); const tot = l.reduce((s, x) => s + x.fim - x.ini, 0) + (a ? Date.now() - a : 0);
   let h = `<div class="card" style="text-align:center"><button class="circulo ${a ? 'on' : ''}" data-a="sono">${a ? `<span class="num" data-desde="${a}"></span><small>Toque quando acordar</small>` : `${ic('moon')}<small>Toque quando ela dormir</small>`}</button>
+    <button class="btn sec bloco" data-a="sonoManual">${ic('notebook-pen')} Anotar sono que já passou</button>
     <p>Dormiu <b>${dur(tot)}</b> nas últimas 24h</p><p class="mute">Recém-nascidos dormem de 14 a 17 horas por dia, em vários cochilos. Sempre de barriga para cima, no berço, sem travesseiro nem bichinhos.</p></div>`;
   h += historico(ultimos(S.sono).slice(0, 30), s => `<span><b>${dataHora(s.ini)}</b> → ${hora(s.fim)}<br><small>${dur(s.fim - s.ini)}</small></span>`, 'sono');
   return h;
@@ -957,8 +962,8 @@ function vAjustes() {
   <label class="foto-prev" style="${fotoFundo() ? `background-image:url(${fotoFundo()});border-style:solid` : ''}">${fotoFundo() ? '' : ic('image') + ' Escolher foto'}<input type="file" accept="image/*" data-foto="1" hidden></label>
   ${fotoFundo() ? `<label>Clareza da foto (mais à direita = foto mais apagada, texto mais fácil de ler)</label><input type="range" min="0.15" max="0.9" step="0.05" value="${cfg.veu ?? 0.55}" data-in="veu"><button class="btn sec bloco" style="margin-top:10px" data-a="fotoTirar">Ficar sem foto de fundo</button>` : ''}${fotoPropria() || cfg.semFundo ? `<button class="btn sec bloco" style="margin-top:8px" data-a="fotoMaya">Usar a ilustração da ${esc(cfg.bebe)}</button>` : ''}</div>
   <div class="card"><h3>Aparência</h3><div class="chips">${[['auto', 'Automático'], ['claro', 'Claro'], ['noite', 'Noturno']].map(([k, n]) => `<button class="chip ${cfg.tema === k ? 'on' : ''}" data-a="tema" data-t="${k}">${n}</button>`).join('')}</div><p class="mute">No automático, fica escuro das 19h às 6h para não ofuscar nas mamadas da madrugada.</p></div>
-  <div class="card"><h3>Backup</h3><p class="mute">Os dados ficam só neste celular. Faça um backup de vez em quando (manda pro WhatsApp do ${esc(cfg.pai)}, por exemplo).</p>
-  <div class="grade"><button class="btn sec" data-a="compartilhar" data-q="backup">${ic('share-2')} Exportar</button><button class="btn sec" data-a="importar">${ic('plus')} Importar</button></div>
+  <div class="card"><h3>Backup e passar para outro celular</h3><p class="mute">Os dados ficam só neste celular. <b>Exportar</b> gera um arquivo que dá pra mandar pelo WhatsApp. No outro celular, <b>Importar</b> junta esse arquivo com o que já existe lá, sem apagar nada e sem repetir o que os dois marcaram. As fotos dos momentos não vão junto.</p>
+  <div class="grade"><button class="btn sec" data-a="exportar">${ic('share-2')} Exportar</button><button class="btn sec" data-a="importar">${ic('download')} Importar</button></div>
   ${nascida() ? '<button class="btn sec bloco" style="margin-top:10px" data-a="desfazNasc">Voltar para o modo gestação</button>' : ''}
   <button class="btn perigo bloco" style="margin-top:10px" data-a="zerar">Apagar todos os dados</button></div>
   <div class="card"><div class="linha entre"><span><h3>Versão ${VERSAO || 'de teste'}</h3><small>${PRONTA ? 'Versão ' + PRONTA.versao + ' pronta para instalar' : 'O app se atualiza sozinho quando tem internet'}</small>${ERRO_ATUALIZ ? `<br><small style="color:var(--alerta)">${esc(ERRO_ATUALIZ)}</small>` : ''}</span><button class="btn sec mini" data-a="${PRONTA ? 'aplicarAtualiz' : 'buscarAtualiz'}">${PRONTA ? 'Atualizar' : 'Procurar'}</button></div></div>
@@ -970,20 +975,50 @@ const A = {
   ir: el => ir(el.dataset.tab, el.dataset.sub),
   sub: el => { const L = SUBS[el.dataset.tab]().map(x => x[0]); ANIM = L.indexOf(el.dataset.sub) > L.indexOf(V.sub[el.dataset.tab]) ? 'da-direita' : 'da-esquerda'; V.sub[el.dataset.tab] = el.dataset.sub; render(); },
   ajustes: () => ir('mais', 'ajustes'),
-  apagar: el => { if (!confirm('Apagar este registro?')) return; S[el.dataset.col] = S[el.dataset.col].filter(x => x.id !== el.dataset.id); salvar(); render(); },
+  apagar: el => { if (!confirm('Apagar este registro?')) return; S[el.dataset.col] = S[el.dataset.col].filter(x => x.id !== el.dataset.id); salvar(); fecharModal(); render(); },
   // Mamadas
   mIni: el => { S.ativo.mamada = { ini: Date.now(), lado: el.dataset.l, ladoIni: el.dataset.l, desde: Date.now(), segE: 0, segD: 0 }; vibrar(); salvar(); render(); },
   mLado: el => { const a = S.ativo.mamada; const l = el.dataset.l; if (a.lado === l) return; acumula(a); a.lado = l; a.desde = Date.now(); vibrar(); salvar(); render(); },
   mPausa: () => { const a = S.ativo.mamada; if (a.desde) { acumula(a); a.desde = null; } else a.desde = Date.now(); salvar(); render(); },
   mFim: () => { const a = S.ativo.mamada; acumula(a); S.mam.push({ id: uid(), tipo: 'peito', ini: a.ini, fim: Date.now(), segE: a.segE, segD: a.segD, ladoIni: a.ladoIni, ladoFim: a.lado }); delete S.ativo.mamada; salvar(); render(); toast(cfg.lembreteMamada ? `Salvo! Aviso às ${hora(a.ini + cfg.intervaloMamada * MIN)} 🍼` : 'Mamada salva 🍼'); },
   mCancelar: () => { if (confirm('Cancelar esta mamada sem salvar?')) { delete S.ativo.mamada; salvar(); render(); } },
-  mManual: el => {
+  mCorrigir: () => {
+    const a = S.ativo.mamada;
+    modal(`<h2>Que horas começou?</h2><p class="mute">Use se você apertou alguns minutos depois que ela começou a mamar.</p><input id="mcI" type="datetime-local" value="${paraInput(a.ini)}"><button class="btn bloco" style="margin-top:12px" data-a="mCorrigirOk">Salvar</button>`);
+  },
+  mCorrigirOk: () => {
+    const a = S.ativo.mamada; const novo = deInput($('#mcI').value); if (novo > Date.now()) return toast('O horário não pode ser no futuro');
+    const dif = a.ini - novo; a.ini = novo; const lado = 'seg' + (a.ladoIni || a.lado); a[lado] = Math.max(0, a[lado] + dif);
+    salvar(); fecharModal(); render(); toast('Horário corrigido');
+  },
+  editar: el => { const r = S[el.dataset.col].find(x => x.id === el.dataset.id); if (!r) return; ({ mam: formMamada, fr: formFralda, sono: formSono })[el.dataset.col](r); },
+  sonoManual: () => formSono({}),
+  frManual: () => formFralda({}),
+  mManual: el => formMamada({ tipo: el.dataset.t }),
+  mManualAntigo: el => {
     const mam = el.dataset.t === 'mamadeira';
     modal(`<h2>${mam ? 'Mamadeira' : 'Anotar mamada'}</h2><label>Começou</label><input id="fIni" type="datetime-local" value="${paraInput(Date.now() - 20 * MIN)}">
     ${mam ? `<label>Quantidade (ml)</label><input id="fMl" type="number" inputmode="numeric" placeholder="60">` : `<div class="grade"><div><label>Esquerdo (min)</label><input id="fE" type="number" inputmode="numeric" value="10"></div><div><label>Direito (min)</label><input id="fD" type="number" inputmode="numeric" value="10"></div></div><label>Terminou no lado</label><select id="fLado"><option value="D">Direito</option><option value="E">Esquerdo</option></select>`}
     <button class="btn bloco" style="margin-top:14px" data-a="mManualSalvar" data-t="${el.dataset.t}">Salvar</button>`);
   },
-  mManualSalvar: el => {
+  mSalvar: el => {
+    const id = el.dataset.id; const r = id ? S.mam.find(x => x.id === id) : { id: uid() };
+    const ini = deInput($('#fIni').value); if (ini > Date.now() + MIN) return toast('O horário não pode ser no futuro');
+    if (el.dataset.t === 'mamadeira') Object.assign(r, { tipo: 'mamadeira', ini, fim: ini + 15 * MIN, ml: +$('#fMl').value || 0 });
+    else { const e = (+String($('#fE').value).replace(',', '.') || 0) * MIN, d = (+String($('#fD').value).replace(',', '.') || 0) * MIN; if (!e && !d) return toast('Coloque os minutos de pelo menos um lado'); Object.assign(r, { tipo: 'peito', ini, fim: ini + e + d, segE: e, segD: d, ladoFim: $('#fLado').value }); }
+    if (!id) S.mam.push(r); salvar(); fecharModal(); render(); toast(id ? 'Mamada corrigida' : 'Mamada anotada 🍼');
+  },
+  frSalvar: el => {
+    const id = el.dataset.id; const r = id ? S.fr.find(x => x.id === id) : { id: uid() };
+    const t = deInput($('#frT').value); const tp = $('#frTp').value;
+    Object.assign(r, { t, xixi: tp !== 'coco', coco: tp !== 'xixi' }); if (!id) S.fr.push(r); salvar(); fecharModal(); render(); toast('Fralda anotada');
+  },
+  sonoSalvar: el => {
+    const id = el.dataset.id; const r = id ? S.sono.find(x => x.id === id) : { id: uid() };
+    const ini = deInput($('#soI').value), fim = deInput($('#soF').value); if (fim <= ini) return toast('Acordou tem que ser depois de dormiu');
+    Object.assign(r, { ini, fim }); if (!id) S.sono.push(r); salvar(); fecharModal(); render(); toast('Sono anotado');
+  },
+  mManualSalvarAntigo: el => {
     const ini = deInput($('#fIni').value);
     if (el.dataset.t === 'mamadeira') S.mam.push({ id: uid(), tipo: 'mamadeira', ini, fim: ini + 15 * MIN, ml: +$('#fMl').value || 0 });
     else { const e = (+$('#fE').value || 0) * MIN, d = (+$('#fD').value || 0) * MIN; S.mam.push({ id: uid(), tipo: 'peito', ini, fim: ini + e + d, segE: e, segD: d, ladoFim: $('#fLado').value }); }
@@ -1038,8 +1073,22 @@ const A = {
   // Mais
   lembAdd: () => { const t = $('#lembTit').value.trim(); if (!t) return toast('Escreva o lembrete'); S.lemb.push({ id: uid(), titulo: t, quando: deInput($('#lembQ').value), obs: $('#lembObs').value.trim() }); salvar(); render(); toast('Lembrete salvo ⏰'); },
   compartilhar: el => compartilhar(el.dataset.q === 'backup' ? JSON.stringify(S) : textoResumo(), el.dataset.q === 'backup'),
-  importar: () => modal(`<h2>${ic('plus')} Importar backup</h2><p class="mute">Cole aqui o texto do backup. Isso substitui os dados atuais.</p><textarea id="impTxt" style="min-height:200px"></textarea><button class="btn bloco" style="margin-top:12px" data-a="importarOk">Importar</button>`),
-  importarOk: () => { try { const d = JSON.parse($('#impTxt').value); if (!d.cfg) throw 0; localStorage.setItem(LS, JSON.stringify(d)); location.reload(); } catch { toast('Backup inválido'); } },
+  exportar: () => exportarBackup(),
+  importar: () => modal(`<h2>Importar dados</h2><p class="mute">Escolha o arquivo que veio do outro celular (se veio pelo WhatsApp, procure na pasta WhatsApp Documents ou Downloads). Ou cole o texto do backup.</p>
+    <label class="mbtn" style="margin:10px 0">${ic('download')}<span>Escolher arquivo</span><input type="file" id="impArq" hidden></label>
+    <div id="impNome" class="mute" style="text-align:center"></div>
+    <label>Ou cole o texto aqui</label><textarea id="impTxt" style="min-height:110px"></textarea>
+    <label class="check" style="border:0"><input type="checkbox" id="impSubst"><span class="t">Apagar o que tem neste celular e deixar só o backup <small class="mute">(normalmente deixe desmarcado)</small></span></label>
+    <button class="btn bloco" style="margin-top:8px" data-a="importarOk">Importar</button>`),
+  importarOk: async () => {
+    let txt = $('#impTxt').value.trim();
+    const f = $('#impArq').files && $('#impArq').files[0];
+    if (f) txt = await f.text();
+    let d; try { d = JSON.parse(txt); if (!d || !d.cfg) throw 0; } catch { return toast('Esse arquivo não é um backup do app'); }
+    if ($('#impSubst').checked) { if (!confirm('Apagar os dados deste celular e ficar só com o backup?')) return; localStorage.setItem(LS, JSON.stringify(d)); location.reload(); return; }
+    const n = await juntarBackup(d); salvar(); fecharModal(); render();
+    toast(n ? `Pronto! ${n} ${n === 1 ? 'registro novo' : 'registros novos'} 💛` : 'Nada novo: já estava tudo aqui', 5000);
+  },
   zerar: () => { if (confirm('Apagar TUDO? Isso não tem volta.') && confirm('Tem certeza mesmo?')) { localStorage.removeItem(LS); location.reload(); } },
   buscarAtualiz: () => procurarAtualizacao(true),
   aplicarAtualiz: () => { if (PRONTA && UPD) { toast('Atualizando...'); localStorage.setItem(LS, JSON.stringify(S)); UPD.set({ id: PRONTA.id }); } },
@@ -1105,8 +1154,79 @@ function carregarFoto(f) {
   im.onerror = () => toast('Não consegui abrir essa foto');
   im.src = url;
 }
+function formMamada(r) {
+  const mam = r.tipo === 'mamadeira'; const novo = !r.id;
+  const min = v => v != null ? Math.round(v / MIN) : '';
+  modal(`<h2>${mam ? 'Mamadeira' : (novo ? 'Anotar mamada' : 'Corrigir mamada')}</h2>
+  <label>Começou às</label><input id="fIni" type="datetime-local" value="${paraInput(r.ini || Date.now() - 30 * MIN)}">
+  ${mam ? `<label>Quantidade (ml)</label><input id="fMl" type="number" inputmode="numeric" value="${r.ml || ''}" placeholder="60">`
+    : `<div class="grade"><div><label>Esquerdo (minutos)</label><input id="fE" type="number" inputmode="numeric" value="${novo ? 10 : min(r.segE)}"></div><div><label>Direito (minutos)</label><input id="fD" type="number" inputmode="numeric" value="${novo ? 10 : min(r.segD)}"></div></div>
+    <label>Terminou no lado</label><select id="fLado"><option value="D" ${r.ladoFim !== 'E' ? 'selected' : ''}>Direito</option><option value="E" ${r.ladoFim === 'E' ? 'selected' : ''}>Esquerdo</option></select>
+    <p class="mute" style="font-size:.85rem">Se mamou só de um lado, coloque 0 no outro.</p>`}
+  <button class="btn bloco" style="margin-top:14px" data-a="mSalvar" data-t="${mam ? 'mamadeira' : 'peito'}" data-id="${r.id || ''}">Salvar</button>
+  ${r.id ? `<button class="btn sec bloco" style="margin-top:8px" data-a="apagar" data-col="mam" data-id="${r.id}">Apagar</button>` : ''}`);
+}
+function formFralda(r) {
+  const tp = r.id ? (r.xixi && r.coco ? 'ambos' : r.coco ? 'coco' : 'xixi') : 'xixi';
+  modal(`<h2>${r.id ? 'Corrigir fralda' : 'Anotar fralda'}</h2><label>Quando</label><input id="frT" type="datetime-local" value="${paraInput(r.t || Date.now())}">
+  <label>O que tinha</label><select id="frTp"><option value="xixi" ${tp === 'xixi' ? 'selected' : ''}>Xixi</option><option value="coco" ${tp === 'coco' ? 'selected' : ''}>Cocô</option><option value="ambos" ${tp === 'ambos' ? 'selected' : ''}>Os dois</option></select>
+  <button class="btn bloco" style="margin-top:14px" data-a="frSalvar" data-id="${r.id || ''}">Salvar</button>
+  ${r.id ? `<button class="btn sec bloco" style="margin-top:8px" data-a="apagar" data-col="fr" data-id="${r.id}">Apagar</button>` : ''}`);
+}
+function formSono(r) {
+  modal(`<h2>${r.id ? 'Corrigir sono' : 'Anotar sono'}</h2><label>Dormiu às</label><input id="soI" type="datetime-local" value="${paraInput(r.ini || Date.now() - H)}">
+  <label>Acordou às</label><input id="soF" type="datetime-local" value="${paraInput(r.fim || Date.now())}">
+  <button class="btn bloco" style="margin-top:14px" data-a="sonoSalvar" data-id="${r.id || ''}">Salvar</button>
+  ${r.id ? `<button class="btn sec bloco" style="margin-top:8px" data-a="apagar" data-col="sono" data-id="${r.id}">Apagar</button>` : ''}`);
+}
 function acumula(a) { if (a.desde) { a['seg' + a.lado] += Date.now() - a.desde; a.desde = Date.now(); } }
 function abrirWa(msg) { const t = telWa(cfg.telPai); if (!t) return ir('mais', 'ajustes'); location.href = `https://wa.me/${t}?text=${encodeURIComponent(msg)}`; }
+async function exportarBackup() {
+  const txt = JSON.stringify(S); const d = new Date();
+  const nome = `maira-maya-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  if (NATIVO && CAP.isPluginAvailable && CAP.isPluginAvailable('Filesystem') && CAP.isPluginAvailable('Share')) {
+    try {
+      const w = await plugin('Filesystem').writeFile({ path: nome, data: txt, directory: 'CACHE', encoding: 'utf8' });
+      await plugin('Share').share({ title: 'Backup do app', files: [w.uri], dialogTitle: 'Mandar o backup' });
+      return;
+    } catch (e) { if (/cancel/i.test(String(e && e.message || e))) return; console.warn(e); }
+  }
+  if (!NATIVO) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = nome; a.click(); return; }
+  compartilhar(txt, true);
+}
+// Junta um backup com os dados deste celular, sem apagar nada e evitando repetir o mesmo registro
+async function juntarBackup(d) {
+  let novos = 0;
+  const perto = (a, b, ms) => Math.abs(a - b) <= ms;
+  const repetido = {
+    mam: (x, y) => perto(x.ini, y.ini, 5 * MIN),
+    fr: (x, y) => perto(x.t, y.t, 3 * MIN) && !!x.xixi === !!y.xixi && !!x.coco === !!y.coco,
+    sono: (x, y) => perto(x.ini, y.ini, 10 * MIN),
+    temp: (x, y) => perto(x.t, y.t, 3 * MIN),
+    doses: (x, y) => x.remId === y.remId && perto(x.t, y.t, 10 * MIN),
+    agua: (x, y) => perto(x.t, y.t, MIN) && x.ml === y.ml,
+    contr: (x, y) => perto(x.ini, y.ini, 30e3),
+    cres: (x, y) => mesmoDia(x.t, y.t) && x.g === y.g,
+    humor: (x, y) => mesmoDia(x.t, y.t),
+    marcos: (x, y) => mesmoDia(x.t, y.t) && x.texto === y.texto,
+  };
+  for (const col of ['contr', 'chutes', 'mam', 'fr', 'sono', 'cres', 'rem', 'doses', 'agua', 'humor', 'marcos', 'lemb', 'temp', 'consultas', 'perguntas']) {
+    for (const x of (d[col] || [])) {
+      if (!x || !x.id || S[col].some(y => y.id === x.id || (repetido[col] && repetido[col](x, y)))) continue;
+      let r = x;
+      if (col === 'marcos' && (x.midias || []).length) { const ok = []; for (const m of x.midias) { try { if (await MDB.get(m.k)) ok.push(m); } catch {} } r = Object.assign({}, x, { midias: ok }); }
+      S[col].push(r); novos++;
+    }
+  }
+  for (const [k, v] of Object.entries(d.vac || {})) if (!S.vac[k]) { S.vac[k] = v; novos++; }
+  for (const [k, v] of Object.entries(d.chk || {})) if (v && !S.chk[k]) { S.chk[k] = v; novos++; }
+  for (const k of ['dpp', 'nasc', 'pesoNasc', 'compNasc', 'tipoParto']) if (!cfg[k] && d.cfg && d.cfg[k]) cfg[k] = d.cfg[k];
+  if (d.cfg && d.cfg.recadosBruno) cfg.recadosBruno = [...new Set((cfg.recadosBruno || []).concat(d.cfg.recadosBruno))];
+  for (const k of Object.keys(d.plano || {})) if (!S.plano[k] && d.plano[k]) S.plano[k] = d.plano[k];
+  for (const [cat, itens] of Object.entries(d.extraMala || {})) S.extraMala[cat] = [...new Set((S.extraMala[cat] || []).concat(itens))];
+  if (nascida()) V.sub.maya = V.sub.maya === 'semana' ? 'mamadas' : V.sub.maya;
+  return novos;
+}
 async function compartilhar(texto, arquivo) {
   const SH = plugin('Share');
   try { if (SH) return await SH.share({ title: arquivo ? 'Backup' : cfg.bebe, text: texto }); } catch {}

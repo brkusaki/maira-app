@@ -266,3 +266,7 @@ html.noite .capa-foto::before{background:linear-gradient(90deg,rgba(74,30,56,.98
 .mbtn svg.i{width:26px;height:26px}
 .mbtn:active{transform:scale(.97)}
 .salvar-midia{margin:-4px 0 14px}
+
+.link{color:var(--rosa);font-weight:700;text-decoration:underline;padding:0;font-size:inherit}
+.editavel{flex:1;cursor:pointer}
+.lista li .editavel small::after{content:" · tocar p/ corrigir";opacity:.6}
