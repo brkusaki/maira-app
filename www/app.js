@@ -333,6 +333,8 @@ async function syncIniciar() {
 }
 function ouvir() {
   if (SY.unsub) SY.unsub();
+  if (SY.unsubFam) SY.unsubFam();
+  SY.unsubFam = FB.onSnapshot(FB.doc(SY.db, 'familias', DEV.familia), d => { if (d.exists()) { SY.membros = (d.data().membros || []).length; statusSync(); } }, () => {});
   const col = FB.collection(SY.db, 'familias', DEV.familia, 'r');
   const q = DEV.lastTs ? FB.query(col, FB.where('ts', '>', new FB.Timestamp(DEV.lastTs.s, DEV.lastTs.n))) : col;
   SY.unsub = FB.onSnapshot(q, { includeMetadataChanges: true }, snap => {
