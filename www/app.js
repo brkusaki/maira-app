@@ -66,7 +66,7 @@ const ladoNome = l => ({ E: 'esquerdo', D: 'direito' }[l] || '');
 
 function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms); }
 function modal(html, centro) { $('#modal').classList.toggle('centro', !!centro); $('#modalBox').innerHTML = html; $('#modal').hidden = false; }
-function fecharModal() { $('#modal').hidden = true; $('#modalBox').innerHTML = ''; }
+function fecharModal() { $('#modal').hidden = true; $('#modalBox').innerHTML = ''; try { DESP && DESP.pararPrevia().catch(() => {}); } catch {} }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && cfg.iniciado) fecharModal(); });
 
 function vibrar(ms = 30) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
@@ -107,7 +107,19 @@ const temSomAlarme = () => NATIVO_BUILD >= 14; // APK com res/raw/alarme.wav
 const temAlarmeReal = () => NATIVO_BUILD >= 16; // APK com o plugin ajustado (canal de alarme, repetir)
 const canalAlarme = (repetir) => temAlarmeReal() ? ((repetir ?? DEV.alarmes.repetir) ? 'alarmeloop' : 'alarme3') : temSomAlarme() ? 'alarme2' : 'maira';
 const IDS_ALARME = [1, 2, 3, 10, 11];
+// Despertador nativo (toca no silencioso, como o app de relógio) — APK v18+
+const DESP = NATIVO && CAP.isPluginAvailable && CAP.isPluginAvailable('Despertador') ? (CAP.Plugins.Despertador || CAP.registerPlugin('Despertador')) : null;
+const BOTOES = {
+  MAMADA: [{ id: 'iniciar', titulo: 'Começou a mamar' }, { id: 'adiar', titulo: 'Adiar 15 min' }],
+  FRALDA: [{ id: 'xixi', titulo: 'Xixi' }, { id: 'coco', titulo: 'Cocô' }, { id: 'seca', titulo: 'Estava seca' }],
+  REMEDIO: [{ id: 'tomei', titulo: 'Tomei' }, { id: 'adiarRem', titulo: 'Adiar 15 min' }],
+};
+const TIPO_SOM = { MAMADA: 'mamada', FRALDA: 'fralda', REMEDIO: 'remedio' };
+const somPara = acao => ((DEV.alarmes.sons || {})[TIPO_SOM[acao]] || {}).uri || '';
+const paraDesp = n => ({ id: n.id, at: Math.round(n.at), titulo: n.title, texto: n.body, som: somPara(n.acao), repetir: n.acao === 'REMEDIO' ? false : !!DEV.alarmes.repetir, botoes: BOTOES[n.acao] || [], extra: JSON.stringify(Object.assign({ tab: n.tab, sub: n.sub }, n.extra || {})) });
+if (DESP) DESP.addListener('acao', e => { let x = {}; try { x = JSON.parse(e.extra || '{}'); } catch {} acaoNotif({ actionId: e.acao, notification: { id: e.id, extra: x } }); });
 async function calarAlarmes(ids) {
+  if (DESP) DESP.parar().catch(() => {});
   if (!LN) return;
   try { const d = await LN.getDeliveredNotifications(); const alvo = d.notifications.filter(n => (ids || IDS_ALARME).includes(n.id) || n.id >= 9000); if (alvo.length) await LN.removeDeliveredNotifications({ notifications: alvo }); } catch {}
 }
@@ -149,6 +161,10 @@ const N = {
   },
   async substituir(lista) {
     lista = lista.filter(n => n.at > Date.now() + 5000).slice(0, 120);
+    if (DESP) {
+      const ehDesp = n => (n.canal || '').startsWith('alarme');
+      try { await DESP.agendar({ alarmes: lista.filter(ehDesp).slice(0, 40).map(paraDesp) }); lista = lista.filter(n => !ehDesp(n)); } catch (e) { console.warn('despertador', e); }
+    }
     if (LN) {
       try {
         const p = await LN.getPending();
@@ -449,7 +465,8 @@ function cardAlarmes() {
   <div class="chips" style="margin:6px 0 4px">${[2, 3, 4].map(h => `<button class="chip ${a.fraldaHoras === h ? 'on' : ''}" data-a="alFraldaH" data-h="${h}">a cada ${h}h</button>`).join('')}</div>
   <label class="check"><input type="checkbox" data-al="fraldaNoite" ${a.fraldaNoite ? 'checked' : ''}><span class="t">Fralda também de madrugada (23h às 6h)</span></label>
   <label class="check"><input type="checkbox" data-al="remedios" ${a.remedios ? 'checked' : ''}><span class="t"><b>Remédios</b> com som de alarme</span></label>
-  ${NATIVO && !temAlarmeReal() ? '<p class="tag" style="display:block;padding:8px 12px;border-radius:12px">Instale o APK novo para o alarme tocar mesmo no silencioso.</p>' : ''}
+  ${DESP ? `<div class="sons-alarme">${[['mamada', 'Som da mamada'], ['fralda', 'Som da fralda'], ['remedio', 'Som dos remédios']].map(([k, n]) => `<button class="linha entre som-alarme" data-a="somAlarme" data-k="${k}"><span><small class="mute">${n}</small><br><b>${esc(((DEV.alarmes.sons || {})[k] || {}).titulo || 'Sininho (do app)')}</b></span><span class="btn sec mini">Trocar</span></button>`).join('')}</div>`
+    : NATIVO ? '<p class="tag" style="display:block;padding:8px 12px;border-radius:12px">Instale o APK novo para o alarme tocar mesmo no silencioso e poder escolher o som.</p>' : ''}
   <p class="mute" style="font-size:.85rem">Os alarmes tocam pelo volume de <b>alarme</b> do celular, mesmo no silencioso. Na notificação aparecem botões: <b>Começou a mamar</b> e <b>Adiar 15 min</b>; na fralda, <b>Xixi</b>, <b>Cocô</b> e <b>Estava seca</b>. Cada celular escolhe os seus alarmes.</p>
   <label>Meta de água (ml)</label><input type="number" data-cfg="metaAgua" value="${cfg.metaAgua}"></div>`;
 }
@@ -1425,13 +1442,25 @@ const A = {
   famSair: () => { if (!confirm('Parar de sincronizar este celular? Os dados que já estão aqui continuam.')) return; sairFamilia(); render(); },
   alFraldaH: el => { DEV.alarmes.fraldaHoras = +el.dataset.h; salvarDev(); agendarDepois(); render(); },
   diagAlarme: async () => {
-    let txt = `App (APK): ${NATIVO_BUILD || '?'} · Versão: ${VERSAO}\nAlarme de verdade: ${temAlarmeReal() ? 'sim' : 'não'} · Canal usado: ${canalAlarme()}\n`;
+    let txt = `App (APK): ${NATIVO_BUILD || '?'} · Versão: ${VERSAO}\nDespertador nativo: ${DESP ? 'sim (toca no silencioso)' : 'não'}\nAlarme de verdade: ${temAlarmeReal() ? 'sim' : 'não'} · Canal usado: ${canalAlarme()}\n`;
     try { txt += 'Permissão: ' + (await LN.checkPermissions()).display + '\n'; } catch (e) { txt += 'Permissão: erro\n'; }
     try { const c = await LN.listChannels(); txt += '\nCanais:\n' + c.channels.map(x => `• ${x.id} — importância ${x.importance}, som: ${x.sound || 'nenhum'}, vibra: ${x.vibration}`).join('\n'); } catch (e) { txt += 'Canais: erro ' + (e.message || e); }
     try { const p = await LN.getPending(); txt += `\n\nAlarmes agendados: ${p.notifications.length}`; const prox = p.notifications.map(n => n.schedule && n.schedule.at).filter(Boolean).sort()[0]; if (prox) txt += ` (próximo ${new Date(prox).toLocaleString('pt-BR')})`; } catch {}
     modal(`<h2>Diagnóstico do alarme</h2><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--bg2);padding:12px;border-radius:12px">${esc(txt)}</pre><button class="btn bloco" data-a="compartilhar" data-q="diag">Copiar / enviar</button>`);
     A.diagAlarme.txt = txt;
   },
+  somAlarme: async el => {
+    const k = el.dataset.k; let sons = [];
+    try { sons = (await DESP.sons()).sons; } catch (e) { return toast('Não consegui listar os sons'); }
+    const atual = ((DEV.alarmes.sons || {})[k] || {}).uri || sons[0].uri;
+    A.somAlarme.lista = sons; A.somAlarme.k = k;
+    modal(`<h2>Escolher som</h2><p class="mute">Toque no ▶ para ouvir. Os sons tocam pelo volume de alarme.</p>
+      <div class="lista-sons">${sons.map((x, i) => `<div class="linha entre som-op ${x.uri === atual ? 'on' : ''}"><button class="btn sec mini" data-a="somPrevia" data-i="${i}">${ic('play')}</button><button class="som-nome" data-a="somEscolher" data-i="${i}">${esc(x.titulo)}</button>${x.uri === atual ? ic('check') : ''}</div>`).join('')}</div>
+      <button class="btn sec bloco" style="margin-top:12px" data-a="somFechar">Fechar</button>`);
+  },
+  somPrevia: el => { const x = A.somAlarme.lista[+el.dataset.i]; DESP.previa({ uri: x.uri }).catch(() => toast('Não deu para tocar esse som')); },
+  somEscolher: el => { const x = A.somAlarme.lista[+el.dataset.i]; DEV.alarmes.sons = DEV.alarmes.sons || {}; DEV.alarmes.sons[A.somAlarme.k] = { uri: x.uri, titulo: x.titulo }; salvarDev(); agendarDepois(); DESP.pararPrevia().catch(() => {}); fecharModal(); render(); toast('Som escolhido 🔔'); },
+  somFechar: () => { DESP && DESP.pararPrevia().catch(() => {}); fecharModal(); },
   luz: () => { $('#luz').hidden = false; },
   fotoTirar: () => { if (fotoPropria()) localStorage.removeItem('maira:fundo'); else cfg.semFundo = true; salvar(); render(); },
   fotoMaya: () => { localStorage.removeItem('maira:fundo'); cfg.semFundo = false; salvar(); render(); },
@@ -1439,6 +1468,7 @@ const A = {
   notifPedir: async () => { const ok = await N.pedir(); toast(ok ? 'Notificações ativadas 🔔' : 'Permissão negada: libere nas configurações do Android'); render(); },
   notifTeste: async () => {
     await N.pedir();
+    if (DESP) { await DESP.testar({ alarme: paraDesp({ id: 99, at: Date.now() + 5000, title: `Hora da mamada da ${cfg.bebe} 🍼`, body: 'Teste do despertador. Toca mesmo no silencioso.', acao: 'MAMADA', tab: 'maya', sub: 'mamadas' }) }); toast('Pode sair do app: o alarme toca em 5 segundos', 4000); return; }
     if (LN) { await LN.schedule({ notifications: [{ id: 9000 + Math.floor(Math.random() * 900), title: `Hora da mamada da ${cfg.bebe} 🍼`, body: 'Teste: saia do app e espere 5 segundos. Puxe a notificação para ver os botões.', channelId: canalAlarme(), actionTypeId: 'MAMADA', smallIcon: 'ic_stat_icon', schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, extra: { tab: 'maya', sub: 'mamadas' } }] }); toast('Saia do app: o alarme toca em 5 segundos', 4000); }
     else { N.web('Teste', 'Alarme'); toast('No navegador o alarme é só uma notificação'); }
   },

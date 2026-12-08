@@ -287,3 +287,12 @@ html.foto .som-item{background:var(--vidro);-webkit-backdrop-filter:blur(14px);b
 .som-item.on .som-play{background:var(--rosa);color:#fff}
 .som-item.on .bolha{animation:respira 2.4s ease-in-out infinite}
 .tocando{border-color:var(--rosa)}
+
+/* Sons do alarme */
+.sons-alarme{margin:10px 0}
+.som-alarme{width:100%;padding:10px 0;border-bottom:1px solid var(--line);text-align:left}
+.som-alarme:last-child{border-bottom:0}
+.lista-sons{max-height:55vh;overflow:auto}
+.som-op{gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.som-op .som-nome{flex:1;text-align:left;font-weight:600;padding:8px 0}
+.som-op.on .som-nome{color:var(--rosa)}
