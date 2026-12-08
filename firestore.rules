@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Família: quem sabe o código (o id do documento, longo e aleatório) consegue ler e entrar.
+    // Ninguém consegue listar as famílias.
+    match /familias/{fid} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && fid.size() >= 12
+        && request.resource.data.membros == [request.auth.uid];
+      // entrar na família: só pode acrescentar o próprio uid na lista
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membros'])
+        && request.resource.data.membros.hasAll(resource.data.membros)
+        && request.resource.data.membros.removeAll(resource.data.membros) == [request.auth.uid];
+      allow delete: if false;
+
+      // Registros (mamadas, fraldas...): só quem é membro
+      match /r/{rid} {
+        allow read, write: if request.auth != null
+          && request.auth.uid in get(/databases/$(database)/documents/familias/$(fid)).data.membros;
+      }
+    }
+  }
+}

@@ -31,7 +31,14 @@ S.chk = S.chk || {};
 S.vac = S.vac || {};
 for (const g of C.vacinas) { const k = 'vac:' + g[0]; if (S.chk[k]) { for (const d of g[3]) if (!S.vac[d[0]]) S.vac[d[0]] = { t: S.chk[k] === true ? Date.now() : S.chk[k] }; delete S.chk[k]; } } S.plano = S.plano || {}; S.ativo = S.ativo || {}; S.extraMala = S.extraMala || {};
 if (LEU_OK) try { localStorage.setItem(LS, JSON.stringify(S)); } catch {}
-const salvar = () => { localStorage.setItem(LS, JSON.stringify(S)); agendarDepois(); };
+const salvar = (semEnviar) => { localStorage.setItem(LS, JSON.stringify(S)); agendarDepois(); if (!semEnviar) empurrarDepois(); };
+// Configurações deste celular (não sincronizam)
+const DEV = (() => { try { return JSON.parse(localStorage.getItem('maira:dev')) || {}; } catch { return {}; } })();
+DEV.id = DEV.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+DEV.alarmes = Object.assign({ mamada: S.cfg.lembreteMamada !== false, mamadaInsistir: true, fralda: true, fraldaHoras: 3, fraldaNoite: false, remedios: true }, DEV.alarmes || {});
+DEV.adiado = DEV.adiado || {};
+const salvarDev = () => { try { localStorage.setItem('maira:dev', JSON.stringify(DEV)); } catch {} };
+salvarDev();
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const cfg = S.cfg;
 
@@ -101,7 +108,13 @@ const N = {
     if (!LN) return;
     try { await LN.createChannel({ id: 'maira', name: 'Lembretes', description: 'Mamadas, remédios e lembretes', importance: 5, visibility: 1, vibration: true }); } catch {}
     try { await LN.createChannel({ id: 'urgente', name: 'Alertas de parto', importance: 5, visibility: 1, vibration: true }); } catch {}
-    LN.addListener('localNotificationActionPerformed', e => { const x = e.notification && e.notification.extra; if (x && x.tab) ir(x.tab, x.sub); });
+    try { await LN.createChannel({ id: 'alarme2', name: 'Alarmes (mamada, fralda, remédios)', description: 'Toca com som de alarme', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
+    try { await LN.registerActionTypes({ types: [
+      { id: 'MAMADA', actions: [{ id: 'iniciar', title: 'Começou a mamar' }, { id: 'adiar', title: 'Adiar 15 min' }] },
+      { id: 'FRALDA', actions: [{ id: 'xixi', title: 'Xixi' }, { id: 'coco', title: 'Cocô' }, { id: 'seca', title: 'Estava seca' }] },
+      { id: 'REMEDIO', actions: [{ id: 'tomei', title: 'Tomei' }, { id: 'adiarRem', title: 'Adiar 15 min' }] },
+    ] }); } catch {}
+    LN.addListener('localNotificationActionPerformed', e => acaoNotif(e));
   },
   async status() {
     if (LN) { try { return (await LN.checkPermissions()).display; } catch { return 'erro'; } }
@@ -112,8 +125,8 @@ const N = {
     if ('Notification' in window) return (await Notification.requestPermission()) === 'granted';
     return false;
   },
-  async agora(title, body, tab, sub) {
-    if (LN) return LN.schedule({ notifications: [{ id: 9, title, body, channelId: 'urgente', smallIcon: 'ic_stat_icon', schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true }, extra: { tab, sub } }] });
+  async agora(title, body, tab, sub, canal, acao) {
+    if (LN) return LN.schedule({ notifications: [{ id: 9, title, body, channelId: canal || 'urgente', actionTypeId: acao, smallIcon: 'ic_stat_icon', schedule: { at: new Date(Date.now() + 800), allowWhileIdle: true }, extra: { tab, sub } }] });
     this.web(title, body);
   },
   web(title, body) {
@@ -127,8 +140,8 @@ const N = {
         const p = await LN.getPending();
         if (p.notifications.length) await LN.cancel({ notifications: p.notifications.map(n => ({ id: n.id })) });
         if (lista.length) await LN.schedule({ notifications: lista.map(n => ({
-          id: n.id, title: n.title, body: n.body, channelId: 'maira', smallIcon: 'ic_stat_icon',
-          schedule: { at: new Date(n.at), allowWhileIdle: true }, extra: { tab: n.tab, sub: n.sub },
+          id: n.id, title: n.title, body: n.body, channelId: n.canal || 'maira', smallIcon: 'ic_stat_icon', actionTypeId: n.acao,
+          schedule: { at: new Date(n.at), allowWhileIdle: true }, extra: Object.assign({ tab: n.tab, sub: n.sub }, n.extra || {}),
         })) });
       } catch (e) { console.warn('notif', e); }
       return;
@@ -138,28 +151,60 @@ const N = {
   },
 };
 
+function acaoNotif(e) {
+  const n = (e && e.notification) || {}, x = n.extra || {}, a = e && e.actionId;
+  if (a === 'iniciar') {
+    if (!S.ativo.mamada) { const u = ultimos(S.mam)[0]; const l = u && u.tipo === 'peito' ? (u.ladoFim === 'E' ? 'D' : 'E') : 'E'; S.ativo.mamada = { ini: Date.now(), lado: l, ladoIni: l, desde: Date.now(), segE: 0, segD: 0 }; salvar(); }
+    return ir('maya', 'mamadas');
+  }
+  if (a === 'adiar') { const u = ultimos(S.mam)[0]; DEV.adiado.mamada = { ate: Date.now() + 15 * MIN, base: u && u.id }; salvarDev(); agendarDepois(); return toast('Vou lembrar de novo em 15 minutos'); }
+  if (a === 'xixi' || a === 'coco') { S.fr.push({ id: uid(), t: Date.now(), xixi: a === 'xixi', coco: a === 'coco' }); salvar(); render(); return toast('Fralda anotada 👍'); }
+  if (a === 'seca') { DEV.conferida = Date.now(); salvarDev(); agendarDepois(); return toast('Ok! Confiro de novo mais tarde'); }
+  if (a === 'tomei' && x.remId) { S.doses.push({ id: uid(), remId: x.remId, t: Date.now() }); salvar(); render(); return toast('Dose marcada ✅'); }
+  if (a === 'adiarRem' && x.remId) { const u = ultimos(S.doses.filter(d => d.remId === x.remId), 't')[0]; DEV.adiado['rem' + x.remId] = { ate: Date.now() + 15 * MIN, base: u && u.id }; salvarDev(); agendarDepois(); return toast('Remédio adiado 15 minutos'); }
+  if (x.tab) ir(x.tab, x.sub);
+}
 function emHorario(diaOffset, hhmm) { const [h, m] = hhmm.split(':').map(Number); const d = new Date(inicioDia() + diaOffset * DIA); d.setHours(h, m || 0, 0, 0); return +d; }
 
 function listaNotificacoes() {
   const L = []; const agora = Date.now();
-  // Mamada
-  if (nascida() && cfg.lembreteMamada) {
+  // Alarme de mamada
+  const AL = DEV.alarmes;
+  if (nascida() && AL.mamada) {
     const u = ultimos(S.mam)[0];
     if (u && !S.ativo.mamada) {
       const prox = u.tipo === 'peito' ? (u.ladoFim === 'E' ? 'D' : 'E') : '';
-      L.push({ id: 1, at: u.ini + cfg.intervaloMamada * MIN, tab: 'maya', sub: 'mamadas', title: `Hora da mamada da ${cfg.bebe} 🍼`,
-        body: `A última começou às ${hora(u.ini)}.` + (prox ? ` Comece pelo lado ${ladoNome(prox)}.` : '') });
+      const ad = DEV.adiado.mamada; let at = u.ini + cfg.intervaloMamada * MIN;
+      if (ad && ad.base === u.id && ad.ate > at) at = ad.ate;
+      const body = `A última começou às ${hora(u.ini)}.` + (prox ? ` Comece pelo lado ${ladoNome(prox)}.` : '');
+      const base = { tab: 'maya', sub: 'mamadas', canal: 'alarme2', acao: 'MAMADA' };
+      L.push(Object.assign({ id: 1, at, title: `Hora da mamada da ${cfg.bebe} 🍼`, body }, base));
+      if (AL.mamadaInsistir) { L.push(Object.assign({ id: 2, at: at + 5 * MIN, title: `Já começou a mamada? 🍼`, body }, base)); L.push(Object.assign({ id: 3, at: at + 10 * MIN, title: `Lembrete: mamada da ${cfg.bebe} 🍼`, body }, base)); }
     }
   }
+  // Alarme de conferir fralda
+  if (nascida() && AL.fralda) {
+    const uf = ultimos(S.fr, 't')[0];
+    const ult = Math.max(uf ? uf.t : +new Date(cfg.nasc), DEV.conferida || 0);
+    let at = ult + (AL.fraldaHoras || 3) * H;
+    const ad = DEV.adiado.fralda; if (ad && ad.base === ult && ad.ate > at) at = ad.ate;
+    if (!AL.fraldaNoite) { const d = new Date(at), h = d.getHours(); if (h >= 23 || h < 6) { if (h >= 23) d.setDate(d.getDate() + 1); d.setHours(6, 0, 0, 0); at = +d; } }
+    const base = { tab: 'maya', sub: 'fraldas', canal: 'alarme2', acao: 'FRALDA' };
+    const body = uf ? `A última troca foi às ${hora(uf.t)}.` : 'Hora de dar uma olhadinha.';
+    L.push(Object.assign({ id: 10, at, title: 'Conferir a fralda da ' + cfg.bebe + ' 👶', body }, base));
+    L.push(Object.assign({ id: 11, at: at + 15 * MIN, title: 'Já conferiu a fralda? 👶', body }, base));
+  }
   // Remédios
+  const rc = DEV.alarmes.remedios ? 'alarme2' : 'maira';
   S.rem.filter(r => r.ativo !== false).forEach((r, i) => {
     const quem = r.quem === 'bebe' ? cfg.bebe : cfg.mae;
     const title = `💊 ${r.nome}` + (r.dose ? ` — ${r.dose}` : ''); const body = `Remédio de ${quem}. Toque para marcar que tomou.`;
     if (r.modo === 'horarios') {
-      (r.horarios || []).forEach((hh, k) => { for (let d = 0; d < 3; d++) L.push({ id: 200 + i * 30 + k * 3 + d, at: emHorario(d, hh), tab: 'mae', sub: 'remedios', title, body }); });
+      (r.horarios || []).forEach((hh, k) => { for (let d = 0; d < 3; d++) L.push({ id: 200 + i * 30 + k * 3 + d, at: emHorario(d, hh), tab: 'mae', sub: 'remedios', title, body, canal: rc, acao: 'REMEDIO', extra: { remId: r.id } }); });
     } else {
       const u = ultimos(S.doses.filter(d => d.remId === r.id), 't')[0];
-      if (u) L.push({ id: 100 + i, at: u.t + (+r.h || 8) * H, tab: 'mae', sub: 'remedios', title, body });
+      const ad = DEV.adiado['rem' + r.id];
+      if (u) L.push({ id: 100 + i, at: ad && ad.base === u.id && ad.ate > u.t ? ad.ate : u.t + (+r.h || 8) * H, tab: 'mae', sub: 'remedios', title, body, canal: rc, acao: 'REMEDIO', extra: { remId: r.id } });
     }
   });
   // Água
@@ -238,6 +283,157 @@ function cardAtualizacao() {
   return `<div class="card linha entre" style="border-color:var(--verde)"><span class="linha"><i class="bolha b-verde">${ic('sparkles')}</i><span><b>Atualização pronta</b><br><small>${esc(PRONTA.novidades) || 'Melhorias no app'}</small></span></span><button class="btn verde mini" data-a="aplicarAtualiz">Atualizar</button></div>`;
 }
 
+/* ---------------- Sincronização entre os celulares (Firebase) ---------------- */
+const SYNC_ARR = ['contr', 'chutes', 'mam', 'fr', 'sono', 'cres', 'rem', 'doses', 'agua', 'humor', 'marcos', 'lemb', 'temp', 'consultas', 'perguntas'];
+const SYNC_MAP = ['vac', 'chk', 'plano', 'extraMala', 'ativo'];
+const SYNC_CFG = ['dpp', 'nasc', 'pesoNasc', 'compNasc', 'tipoParto', 'intervaloMamada', 'recadosBruno', 'metaAgua', 'regra'];
+const SY = { st: 'off', db: null, unsub: null, cache: {}, membros: 0, erro: '', pendRender: false };
+try { SY.cache = JSON.parse(localStorage.getItem('maira:synccache')) || {}; } catch { SY.cache = {}; }
+const salvarCache = () => { try { localStorage.setItem('maira:synccache', JSON.stringify(SY.cache)); } catch {} };
+const idDoc = k => encodeURIComponent(k).replace(/\./g, '%2E');
+function fotografia() {
+  const m = new Map();
+  for (const c of SYNC_ARR) for (const r of S[c] || []) if (r && r.id) m.set(c + '~' + r.id, JSON.stringify(r));
+  for (const c of SYNC_MAP) for (const [k, v] of Object.entries(S[c] || {})) if (v !== undefined && v !== null && v !== false) m.set(c + '~' + k, JSON.stringify(v));
+  for (const k of SYNC_CFG) if (cfg[k] !== undefined && cfg[k] !== '' && cfg[k] !== null) m.set('cfg~' + k, JSON.stringify(cfg[k]));
+  return m;
+}
+function aplicar(k, v) {
+  const i = k.indexOf('~'), c = k.slice(0, i), id = k.slice(i + 1);
+  if (c === 'cfg') { if (v != null && SYNC_CFG.includes(id)) cfg[id] = v; return; }
+  if (SYNC_MAP.includes(c)) { S[c] = S[c] || {}; if (v == null) delete S[c][id]; else S[c][id] = v; return; }
+  if (SYNC_ARR.includes(c)) { const a = S[c] = S[c] || []; const j = a.findIndex(r => r.id === id); if (v == null) { if (j >= 0) a.splice(j, 1); } else if (j >= 0) a[j] = v; else a.push(v); }
+}
+function carregarFB() { return window.FB ? Promise.resolve() : new Promise((ok, erro) => { const s = document.createElement('script'); s.src = 'fb.js'; s.onload = ok; s.onerror = () => erro(new Error('não carregou o Firebase')); document.head.appendChild(s); }); }
+async function usuarioFB() {
+  await carregarFB(); const { auth, db } = FB.iniciar(); SY.db = db;
+  const u = await new Promise(ok => { const off = FB.onAuthStateChanged(auth, x => { off(); ok(x); }); });
+  return u || (await FB.signInAnonymously(auth)).user;
+}
+const maiorTs = (a, b) => !a ? b : !b ? a : (b.s > a.s || (b.s === a.s && b.n > a.n)) ? b : a;
+async function syncIniciar() {
+  if (!DEV.familia) return;
+  SY.st = 'conectando'; statusSync();
+  try {
+    const u = await usuarioFB();
+    try {
+      const ref = FB.doc(SY.db, 'familias', DEV.familia); const fd = await FB.getDoc(ref);
+      if (!fd.exists()) throw new Error('família não encontrada');
+      const mem = fd.data().membros || [];
+      if (!mem.includes(u.uid)) { await FB.updateDoc(ref, { membros: FB.arrayUnion(u.uid) }); mem.push(u.uid); }
+      SY.membros = mem.length; DEV.membroOk = true; salvarDev();
+    } catch (e) { if (!DEV.membroOk) throw e; }
+    ouvir(); empurrar();
+  } catch (e) { SY.st = 'erro'; SY.erro = (e && e.message) || String(e); console.warn('sync', e); }
+  statusSync();
+}
+function ouvir() {
+  if (SY.unsub) SY.unsub();
+  const col = FB.collection(SY.db, 'familias', DEV.familia, 'r');
+  const q = DEV.lastTs ? FB.query(col, FB.where('ts', '>', new FB.Timestamp(DEV.lastTs.s, DEV.lastTs.n))) : col;
+  SY.unsub = FB.onSnapshot(q, { includeMetadataChanges: true }, snap => {
+    let mudou = false, ts = DEV.lastTs;
+    for (const ch of snap.docChanges()) {
+      if (ch.type === 'removed' || ch.doc.metadata.hasPendingWrites) continue;
+      const d = ch.doc.data();
+      if (d.ts) ts = maiorTs(ts, { s: d.ts.seconds, n: d.ts.nanoseconds });
+      if (d.dev === DEV.id) continue;
+      const novo = d.del ? undefined : d.v;
+      if (SY.cache[d.k] === novo) continue;
+      try { aplicar(d.k, novo === undefined ? null : JSON.parse(novo)); } catch { continue; }
+      if (novo === undefined) delete SY.cache[d.k]; else SY.cache[d.k] = novo;
+      mudou = true;
+    }
+    if (ts !== DEV.lastTs) { DEV.lastTs = ts; salvarDev(); }
+    if (mudou) { salvarCache(); salvar(true); renderSeguro(); }
+    SY.st = snap.metadata.fromCache ? 'offline' : 'ok'; SY.erro = ''; statusSync();
+  }, e => { SY.st = 'erro'; SY.erro = e.message; statusSync(); });
+}
+let tEmpurrar = 0;
+function empurrarDepois() { if (!DEV.familia) return; clearTimeout(tEmpurrar); tEmpurrar = setTimeout(empurrar, 1200); }
+function empurrar() {
+  if (!SY.db || !DEV.familia || !window.FB) return;
+  const foto = fotografia(), ops = [];
+  for (const [k, v] of foto) if (SY.cache[k] !== v) ops.push([k, v]);
+  for (const k of Object.keys(SY.cache)) if (!foto.has(k)) ops.push([k, null]);
+  if (!ops.length) return;
+  for (let i = 0; i < ops.length; i += 400) {
+    const parte = ops.slice(i, i + 400); const b = FB.writeBatch(SY.db); const antes = {};
+    for (const [k, v] of parte) {
+      antes[k] = SY.cache[k];
+      b.set(FB.doc(SY.db, 'familias', DEV.familia, 'r', idDoc(k)), { k, v, del: v === null, ts: FB.serverTimestamp(), dev: DEV.id, por: DEV.nome || '' });
+      if (v === null) delete SY.cache[k]; else SY.cache[k] = v;
+    }
+    b.commit().catch(e => { console.warn('sync envio', e); for (const k of Object.keys(antes)) { if (antes[k] === undefined) delete SY.cache[k]; else SY.cache[k] = antes[k]; } salvarCache(); SY.st = 'erro'; SY.erro = e.message; statusSync(); });
+  }
+  salvarCache();
+}
+function codigoNovo() { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(12))].map(x => A[x % 32]).join(''); }
+const fmtCod = c => (c || '').replace(/(.{4})(?=.)/g, '$1-');
+async function criarFamilia(nome) {
+  const u = await usuarioFB(); const fid = codigoNovo();
+  await FB.setDoc(FB.doc(SY.db, 'familias', fid), { membros: [u.uid], criada: FB.serverTimestamp() });
+  Object.assign(DEV, { familia: fid, nome, membroOk: true, lastTs: null }); SY.cache = {}; salvarCache(); salvarDev();
+  await syncIniciar();
+}
+async function entrarFamilia(cod, nome) {
+  const fid = cod.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (fid.length < 12) throw new Error('O código tem 12 letras/números');
+  const u = await usuarioFB(); const ref = FB.doc(SY.db, 'familias', fid);
+  const fd = await FB.getDoc(ref);
+  if (!fd.exists()) throw new Error('Código não encontrado. Confira as letras.');
+  if (!(fd.data().membros || []).includes(u.uid)) await FB.updateDoc(ref, { membros: FB.arrayUnion(u.uid) });
+  const snap = await FB.getDocs(FB.collection(SY.db, 'familias', fid, 'r'));
+  const remoto = {}; let ts = null;
+  snap.forEach(d => { const x = d.data(); if (x.ts) ts = maiorTs(ts, { s: x.ts.seconds, n: x.ts.nanoseconds }); if (!x.del && x.v != null) remoto[x.k] = x.v; });
+  for (const col of SYNC_ARR) {
+    if (!REPETIDO[col]) continue;
+    const rem = Object.entries(remoto).filter(([k]) => k.startsWith(col + '~')).map(([, v]) => { try { return JSON.parse(v); } catch { return null; } }).filter(Boolean);
+    S[col] = (S[col] || []).filter(l => rem.some(r => r.id === l.id) || !rem.some(r => REPETIDO[col](l, r)));
+  }
+  for (const [k, v] of Object.entries(remoto)) { try { aplicar(k, JSON.parse(v)); } catch {} }
+  SY.cache = Object.assign({}, remoto);
+  Object.assign(DEV, { familia: fid, nome, membroOk: true, lastTs: ts }); salvarCache(); salvarDev(); salvar(true);
+  await syncIniciar();
+}
+function sairFamilia() { if (SY.unsub) SY.unsub(); SY.unsub = null; Object.assign(DEV, { familia: '', membroOk: false, lastTs: null }); SY.cache = {}; SY.st = 'off'; salvarCache(); salvarDev(); }
+function statusSync() { const el = $('#syncStatus'); if (el) el.innerHTML = textoStatusSync(); }
+function textoStatusSync() {
+  if (!DEV.familia) return '';
+  const m = { ok: ['verde', 'Sincronizado'], offline: ['ouro', 'Sem internet: sincroniza quando voltar'], conectando: ['azul', 'Conectando...'], erro: ['alerta', 'Erro: ' + esc(SY.erro)], off: ['azul', 'Desligado'] }[SY.st] || ['azul', SY.st];
+  return `<span class="tag" style="background:var(--${m[0]}-s);color:var(--${m[0]})">● ${m[1]}</span>${SY.membros ? ` <small class="mute">${SY.membros} ${SY.membros === 1 ? 'celular' : 'celulares'} na família</small>` : ''}`;
+}
+let PEND_RENDER = false;
+function renderSeguro() { const a = document.activeElement; if (a && a.closest && a.closest('#view') && a.matches('input,textarea,select')) { PEND_RENDER = true; return; } render(); }
+document.addEventListener('focusout', () => { if (PEND_RENDER) setTimeout(() => { const a = document.activeElement; if (!(a && a.closest && a.closest('#view') && a.matches('input,textarea,select'))) { PEND_RENDER = false; render(); } }, 300); });
+function cardSync() {
+  if (!DEV.familia) return `<div class="card sync-card"><div class="linha"><i class="bolha b-rosa">${ic('heart')}</i><h3 style="margin:0">Sincronizar os celulares</h3></div>
+    <p class="mute">Liga o celular da ${esc(cfg.mae)} e o do ${esc(cfg.pai)}: tudo que um marcar aparece no outro, até a mamada em andamento. Funciona sem internet e sincroniza quando ela voltar.</p>
+    <label>Este celular é de</label><div class="chips">${[cfg.mae, cfg.pai].map(n => `<button class="chip ${DEV.nome === n ? 'on' : ''}" data-a="devNome" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+    <div class="grade" style="margin-top:12px"><button class="btn" data-a="famCriar">Criar código</button><button class="btn sec" data-a="famEntrar">Tenho um código</button></div>
+    <p class="mute" style="font-size:.85rem">Crie o código em um celular e digite no outro.</p></div>`;
+  return `<div class="card sync-card"><div class="linha entre"><h3 style="margin:0">Celulares sincronizados</h3></div>
+    <div id="syncStatus" style="margin:8px 0">${textoStatusSync()}</div>
+    <div class="rotulo">Código da família</div><div class="codigo">${fmtCod(DEV.familia)}</div>
+    <p class="mute" style="font-size:.85rem">Este celular: <b>${esc(DEV.nome || '?')}</b>. Para ligar outro celular, digite esse código nele em Ajustes → Tenho um código.</p>
+    <div class="grade"><button class="btn sec" data-a="famCompart">${ic('share-2')} Mandar código</button><button class="btn sec" data-a="famSair">Desligar aqui</button></div></div>`;
+}
+
+function cardAlarmes() {
+  const a = DEV.alarmes;
+  return `<div class="card"><h3>Alarmes deste celular</h3><p class="mute" id="notifStatus">Verificando...</p>
+  <div class="grade"><button class="btn sec" data-a="notifPedir">Permitir</button><button class="btn sec" data-a="notifTeste">${ic('bell')} Testar alarme</button></div>
+  <label class="check"><input type="checkbox" data-al="mamada" ${a.mamada ? 'checked' : ''}><span class="t"><b>Mamada</b> · tocar quando der a hora da próxima</span></label>
+  <label style="margin-top:4px">Intervalo entre mamadas (minutos, contando do início da última)</label><input type="number" inputmode="numeric" data-cfg="intervaloMamada" value="${cfg.intervaloMamada}">
+  <label class="check"><input type="checkbox" data-al="mamadaInsistir" ${a.mamadaInsistir ? 'checked' : ''}><span class="t">Insistir: tocar de novo em 5 e 10 minutos se ninguém começar a mamada</span></label>
+  <label class="check"><input type="checkbox" data-al="fralda" ${a.fralda ? 'checked' : ''}><span class="t"><b>Conferir fralda</b> · tocar quando passar esse tempo desde a última troca</span></label>
+  <div class="chips" style="margin:6px 0 4px">${[2, 3, 4].map(h => `<button class="chip ${a.fraldaHoras === h ? 'on' : ''}" data-a="alFraldaH" data-h="${h}">a cada ${h}h</button>`).join('')}</div>
+  <label class="check"><input type="checkbox" data-al="fraldaNoite" ${a.fraldaNoite ? 'checked' : ''}><span class="t">Fralda também de madrugada (23h às 6h)</span></label>
+  <label class="check"><input type="checkbox" data-al="remedios" ${a.remedios ? 'checked' : ''}><span class="t"><b>Remédios</b> com som de alarme</span></label>
+  <p class="mute" style="font-size:.85rem">Na notificação aparecem botões: <b>Começou a mamar</b> e <b>Adiar 15 min</b>; na fralda, <b>Xixi</b>, <b>Cocô</b> e <b>Estava seca</b>. Cada celular escolhe os seus alarmes.</p>
+  <label>Meta de água (ml)</label><input type="number" data-cfg="metaAgua" value="${cfg.metaAgua}"></div>`;
+}
+
 /* ---------------- Navegação ---------------- */
 const V = { tab: 'inicio', sub: { maya: cfg.nasc ? 'mamadas' : 'semana', mae: 'hoje', parto: 'contr', mais: 'docs' } };
 let ANIM = '';
@@ -273,7 +469,7 @@ const fotoPropria = () => { try { return !!localStorage.getItem('maira:fundo'); 
 
 function render() {
   tema();
-  $('#saudacao').textContent = `${saudacao()}, ${cfg.mae}`;
+  $('#saudacao').textContent = `${saudacao()}, ${DEV.nome || cfg.mae}`;
   const g = gestacao();
   $('#subtitulo').textContent = nascida() ? `${cfg.bebe} ${idadeBebe().d === 0 ? 'nasceu hoje 🎉' : 'tem ' + idadeBebe().txt}` : g ? `${g.sem} semanas e ${g.dias} ${g.dias === 1 ? 'dia' : 'dias'}` : `Esperando a ${cfg.bebe}`;
   $$('#nav button').forEach(b => b.classList.toggle('ativo', b.dataset.tab === V.tab));
@@ -316,7 +512,7 @@ function vInicio() {
       rodape: i.d < 40 ? `Dia ${i.d + 1} do resguardo da ${esc(cfg.mae)} 🌷` : `${i.d + 1}º dia de vida` });
   }
 
-  const rec = recadoDoDia();
+  const rec = DEV.nome === cfg.pai ? '' : recadoDoDia();
   if (rec) h += `<div class="card recado" data-a="outroRecado"><div class="linha" style="margin-bottom:6px"><i class="bolha b-rosa" style="width:34px;height:34px;border-radius:11px">${ic('heart')}</i><span class="rotulo">Recado do ${esc(cfg.pai)}</span></div><p style="font-size:1.08rem;font-weight:600;margin:4px 0 0">${esc(rec)}</p><small class="mute">toque para outro recado</small></div>`;
 
   if (!nascida()) {
@@ -947,16 +1143,11 @@ function vResumo() {
   <button class="btn bloco" data-a="compartilhar" data-q="resumo">${ic('share-2')} Compartilhar</button>`;
 }
 function vAjustes() {
-  return `<div class="card"><h3>Nomes e datas</h3>
+  return `${cardSync()}${cardAlarmes()}<div class="card"><h3>Nomes e datas</h3>
   <div class="grade"><div><label>Mamãe</label><input data-cfg="mae" value="${esc(cfg.mae)}"></div><div><label>Bebê</label><input data-cfg="bebe" value="${esc(cfg.bebe)}"></div></div>
   <label>Data provável do parto (DPP)</label><input type="date" data-cfg="dpp" value="${esc(cfg.dpp)}">
   <label>Nome do papai</label><input data-cfg="pai" value="${esc(cfg.pai)}">
   ${nascida() ? `<label>Nascimento</label><input type="datetime-local" data-cfg="nasc" value="${esc(cfg.nasc)}"><div class="grade"><div><label>Peso ao nascer (g)</label><input type="number" data-cfg="pesoNasc" value="${esc(cfg.pesoNasc)}"></div><div><label>Comprimento (cm)</label><input type="number" data-cfg="compNasc" value="${esc(cfg.compNasc)}"></div></div>` : ''}</div>
-  <div class="card"><h3>Notificações</h3><p class="mute" id="notifStatus">Verificando...</p>
-  <div class="grade"><button class="btn sec" data-a="notifPedir">Permitir</button><button class="btn sec" data-a="notifTeste">Testar</button></div>
-  <label class="check"><input type="checkbox" data-cfg="lembreteMamada" ${cfg.lembreteMamada ? 'checked' : ''}><span class="t">Avisar a hora da próxima mamada</span></label>
-  <label>Intervalo entre mamadas (minutos, contando do início)</label><input type="number" data-cfg="intervaloMamada" value="${cfg.intervaloMamada}">
-  <label>Meta de água (ml)</label><input type="number" data-cfg="metaAgua" value="${cfg.metaAgua}"></div>
   <div class="card"><h3>Alerta de contrações</h3><div class="grade3"><div><label>A cada (min)</label><input type="number" data-regra="freq" value="${cfg.regra.freq}"></div><div><label>Duração (s)</label><input type="number" data-regra="dur" value="${cfg.regra.dur}"></div><div><label>Por (min)</label><input type="number" data-regra="janela" value="${cfg.regra.janela}"></div></div></div>
   <div class="card"><h3>Foto de fundo</h3><p class="mute">Toque na imagem para escolher qualquer foto da galeria.</p>
   <label class="foto-prev" style="${fotoFundo() ? `background-image:url(${fotoFundo()});border-style:solid` : ''}">${fotoFundo() ? '' : ic('image') + ' Escolher foto'}<input type="file" accept="image/*" data-foto="1" hidden></label>
@@ -980,7 +1171,7 @@ const A = {
   mIni: el => { S.ativo.mamada = { ini: Date.now(), lado: el.dataset.l, ladoIni: el.dataset.l, desde: Date.now(), segE: 0, segD: 0 }; vibrar(); salvar(); render(); },
   mLado: el => { const a = S.ativo.mamada; const l = el.dataset.l; if (a.lado === l) return; acumula(a); a.lado = l; a.desde = Date.now(); vibrar(); salvar(); render(); },
   mPausa: () => { const a = S.ativo.mamada; if (a.desde) { acumula(a); a.desde = null; } else a.desde = Date.now(); salvar(); render(); },
-  mFim: () => { const a = S.ativo.mamada; acumula(a); S.mam.push({ id: uid(), tipo: 'peito', ini: a.ini, fim: Date.now(), segE: a.segE, segD: a.segD, ladoIni: a.ladoIni, ladoFim: a.lado }); delete S.ativo.mamada; salvar(); render(); toast(cfg.lembreteMamada ? `Salvo! Aviso às ${hora(a.ini + cfg.intervaloMamada * MIN)} 🍼` : 'Mamada salva 🍼'); },
+  mFim: () => { const a = S.ativo.mamada; acumula(a); S.mam.push({ id: uid(), tipo: 'peito', ini: a.ini, fim: Date.now(), segE: a.segE, segD: a.segD, ladoIni: a.ladoIni, ladoFim: a.lado }); delete S.ativo.mamada; salvar(); render(); toast(DEV.alarmes.mamada ? `Salvo! Alarme às ${hora(a.ini + cfg.intervaloMamada * MIN)} 🍼` : 'Mamada salva 🍼'); },
   mCancelar: () => { if (confirm('Cancelar esta mamada sem salvar?')) { delete S.ativo.mamada; salvar(); render(); } },
   mCorrigir: () => {
     const a = S.ativo.mamada;
@@ -1122,12 +1313,29 @@ const A = {
   consApagar: el => { if (!confirm('Apagar esta consulta?')) return; S.consultas = S.consultas.filter(c => c.id !== el.dataset.id); salvar(); fecharModal(); render(); },
   pergAdd: el => { const inp = $$('[data-novaperg]').find(i => i.dataset.novaperg === el.dataset.q); const t = inp.value.trim(); if (!t) return; S.perguntas.push({ id: uid(), quem: el.dataset.q, texto: t, feita: false }); salvar(); render(); },
   pergApagar: el => { S.perguntas = S.perguntas.filter(p => p.id !== el.dataset.id); salvar(); render(); },
+  devNome: el => { DEV.nome = el.dataset.n; salvarDev(); render(); },
+  famCriar: async () => {
+    if (!DEV.nome) return toast('Escolha de quem é este celular');
+    toast('Criando...', 8000);
+    try { await criarFamilia(DEV.nome); render(); toast('Pronto! Agora digite o código no outro celular', 5000); } catch (e) { toast('Não deu: ' + (e.message || e), 6000); }
+  },
+  famEntrar: () => {
+    if (!DEV.nome) return toast('Escolha de quem é este celular');
+    modal(`<h2>Digite o código</h2><p class="mute">Ele aparece no outro celular em Mais → Ajustes.</p><input id="famCod" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" style="font-size:1.3rem;font-weight:800;text-align:center;letter-spacing:2px"><p class="mute" style="font-size:.85rem">O que já está neste celular é juntado com o do outro, sem repetir o que os dois marcaram.</p><button class="btn bloco" style="margin-top:10px" data-a="famEntrarOk">Ligar os celulares</button>`);
+  },
+  famEntrarOk: async () => {
+    const c = $('#famCod').value; toast('Conectando...', 10000);
+    try { await entrarFamilia(c, DEV.nome); fecharModal(); render(); toast('Celulares ligados 💛', 4000); } catch (e) { toast((e.message || String(e)).slice(0, 120), 6000); }
+  },
+  famCompart: () => compartilhar(`Código do app da ${cfg.bebe}: ${fmtCod(DEV.familia)}\nNo app: Mais → Ajustes → Tenho um código`),
+  famSair: () => { if (!confirm('Parar de sincronizar este celular? Os dados que já estão aqui continuam.')) return; sairFamilia(); render(); },
+  alFraldaH: el => { DEV.alarmes.fraldaHoras = +el.dataset.h; salvarDev(); agendarDepois(); render(); },
   luz: () => { $('#luz').hidden = false; },
   fotoTirar: () => { if (fotoPropria()) localStorage.removeItem('maira:fundo'); else cfg.semFundo = true; salvar(); render(); },
   fotoMaya: () => { localStorage.removeItem('maira:fundo'); cfg.semFundo = false; salvar(); render(); },
   tema: el => { cfg.tema = el.dataset.t; salvar(); render(); },
   notifPedir: async () => { const ok = await N.pedir(); toast(ok ? 'Notificações ativadas 🔔' : 'Permissão negada: libere nas configurações do Android'); render(); },
-  notifTeste: async () => { await N.pedir(); await N.agora('Oi, ' + cfg.mae + '! 💛', 'As notificações estão funcionando.', 'inicio'); toast('Enviada!'); },
+  notifTeste: async () => { await N.pedir(); await N.agora(`Hora da mamada da ${cfg.bebe} 🍼`, 'Teste do alarme: os botões aparecem quando você puxa a notificação pra baixo.', 'maya', 'mamadas', 'alarme2', 'MAMADA'); toast('Alarme enviado!'); },
   // Nascimento
   nasceu: () => modal(`<h2>🎉 A ${esc(cfg.bebe)} nasceu!</h2><label>Data e hora</label><input id="nH" type="datetime-local" value="${paraInput(Date.now())}">
     <div class="grade"><div><label>Peso (g)</label><input id="nP" type="number" inputmode="numeric" placeholder="3200"></div><div><label>Comprimento (cm)</label><input id="nC" type="number" inputmode="decimal" placeholder="49"></div></div>
@@ -1195,21 +1403,24 @@ async function exportarBackup() {
   compartilhar(txt, true);
 }
 // Junta um backup com os dados deste celular, sem apagar nada e evitando repetir o mesmo registro
+const pertoMs = (a, b, ms) => Math.abs(a - b) <= ms;
+const REPETIDO = {
+  mam: (x, y) => pertoMs(x.ini, y.ini, 5 * MIN),
+  fr: (x, y) => pertoMs(x.t, y.t, 3 * MIN) && !!x.xixi === !!y.xixi && !!x.coco === !!y.coco,
+  sono: (x, y) => pertoMs(x.ini, y.ini, 10 * MIN),
+  temp: (x, y) => pertoMs(x.t, y.t, 3 * MIN),
+  doses: (x, y) => x.remId === y.remId && pertoMs(x.t, y.t, 10 * MIN),
+  agua: (x, y) => pertoMs(x.t, y.t, MIN) && x.ml === y.ml,
+  contr: (x, y) => pertoMs(x.ini, y.ini, 30e3),
+  cres: (x, y) => mesmoDia(x.t, y.t) && x.g === y.g,
+  humor: (x, y) => mesmoDia(x.t, y.t),
+  marcos: (x, y) => mesmoDia(x.t, y.t) && x.texto === y.texto,
+};
 async function juntarBackup(d) {
   let novos = 0;
   const perto = (a, b, ms) => Math.abs(a - b) <= ms;
-  const repetido = {
-    mam: (x, y) => perto(x.ini, y.ini, 5 * MIN),
-    fr: (x, y) => perto(x.t, y.t, 3 * MIN) && !!x.xixi === !!y.xixi && !!x.coco === !!y.coco,
-    sono: (x, y) => perto(x.ini, y.ini, 10 * MIN),
-    temp: (x, y) => perto(x.t, y.t, 3 * MIN),
-    doses: (x, y) => x.remId === y.remId && perto(x.t, y.t, 10 * MIN),
-    agua: (x, y) => perto(x.t, y.t, MIN) && x.ml === y.ml,
-    contr: (x, y) => perto(x.ini, y.ini, 30e3),
-    cres: (x, y) => mesmoDia(x.t, y.t) && x.g === y.g,
-    humor: (x, y) => mesmoDia(x.t, y.t),
-    marcos: (x, y) => mesmoDia(x.t, y.t) && x.texto === y.texto,
-  };
+  const repetido = REPETIDO;
+
   for (const col of ['contr', 'chutes', 'mam', 'fr', 'sono', 'cres', 'rem', 'doses', 'agua', 'humor', 'marcos', 'lemb', 'temp', 'consultas', 'perguntas']) {
     for (const x of (d[col] || [])) {
       if (!x || !x.id || S[col].some(y => y.id === x.id || (repetido[col] && repetido[col](x, y)))) continue;
@@ -1266,6 +1477,7 @@ document.addEventListener('change', e => {
     else cfg[k] = el.value;
     salvar(); if (k !== 'recadosBruno') render();
   }
+  else if (el.dataset.al) { DEV.alarmes[el.dataset.al] = el.checked; salvarDev(); agendarDepois(); }
   else if (el.dataset.regra) { cfg.regra[el.dataset.regra] = +el.value || cfg.regra[el.dataset.regra]; salvar(); }
   else if (el.dataset.ch) A[el.dataset.ch](el);
   else if (el.dataset.foto && el.files[0]) carregarFoto(el.files[0]);
@@ -1351,6 +1563,8 @@ N.iniciar().then(agendarDepois);
 if (!NATIVO && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 render();
 setTimeout(() => procurarAtualizacao(), 3000);
+if (DEV.familia) syncIniciar();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && DEV.familia) { if (!SY.unsub) syncIniciar(); else empurrar(); } });
 try { if (cfg.iniciado && !localStorage.getItem('maira:dicaSwipe')) { localStorage.setItem('maira:dicaSwipe', '1'); setTimeout(() => toast('Dica: deslize o dedo para os lados para trocar de aba 👉', 5000), 5500); } } catch {}
 try { const vv = +localStorage.getItem('maira:versaoVista') || 0; if (VERSAO && vv && VERSAO > vv) setTimeout(() => toast(`App atualizado para a versão ${VERSAO} ✨`, 4000), 800); if (VERSAO) localStorage.setItem('maira:versaoVista', VERSAO); } catch {}
 function boasVindas() {

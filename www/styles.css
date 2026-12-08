@@ -270,3 +270,7 @@ html.noite .capa-foto::before{background:linear-gradient(90deg,rgba(74,30,56,.98
 .link{color:var(--rosa);font-weight:700;text-decoration:underline;padding:0;font-size:inherit}
 .editavel{flex:1;cursor:pointer}
 .lista li .editavel small::after{content:" · tocar p/ corrigir";opacity:.6}
+
+/* Sincronização */
+.sync-card{border-color:color-mix(in srgb,var(--rosa) 45%,var(--line))}
+.codigo{font-size:1.7rem;font-weight:800;letter-spacing:3px;text-align:center;padding:12px;margin:6px 0 10px;border-radius:16px;background:var(--rosa-s);color:var(--rosa);user-select:all;-webkit-user-select:all}
