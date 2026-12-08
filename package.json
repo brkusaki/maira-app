@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "sync": "cap sync android",
-    "fb": "esbuild src/fb-entry.js --bundle --minify --format=iife --target=es2019 --outfile=www/fb.js"
+    "fb": "esbuild src/fb-entry.js --bundle --minify --format=iife --target=es2019 --outfile=www/fb.js",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.0.0",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "patch-package": "^8.0.1"
   }
 }

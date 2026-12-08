@@ -1,0 +1,44 @@
+diff --git a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java
+index 0b826a5..b69bd84 100644
+--- a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java
++++ b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/LocalNotificationManager.java
+@@ -212,7 +212,15 @@ public class LocalNotificationManager {
+         }
+ 
+         mBuilder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+-        mBuilder.setOnlyAlertOnce(true);
++        // Maíra & Maya: canais "alarme..." tocam como alarme de verdade
++        boolean ehAlarme = channelId.startsWith("alarme");
++        mBuilder.setOnlyAlertOnce(!ehAlarme);
++        if (ehAlarme) {
++            mBuilder.setCategory(NotificationCompat.CATEGORY_ALARM);
++            mBuilder.setPriority(NotificationCompat.PRIORITY_MAX);
++            mBuilder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
++            mBuilder.setTimeoutAfter(4 * 60 * 1000);
++        }
+ 
+         mBuilder.setSmallIcon(localNotification.getSmallIcon(context, getDefaultSmallIcon(context)));
+         mBuilder.setLargeIcon(localNotification.getLargeIcon(context));
+@@ -232,6 +240,9 @@ public class LocalNotificationManager {
+         createActionIntents(localNotification, mBuilder);
+         // notificationId is a unique int for each localNotification that you must define
+         Notification buildNotification = mBuilder.build();
++        if (channelId.startsWith("alarmeloop")) {
++            buildNotification.flags |= Notification.FLAG_INSISTENT;
++        }
+         if (localNotification.isScheduled()) {
+             triggerScheduledNotification(buildNotification, localNotification);
+         } else {
+diff --git a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/NotificationChannelManager.java b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/NotificationChannelManager.java
+index b2ea880..f385db0 100644
+--- a/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/NotificationChannelManager.java
++++ b/node_modules/@capacitor/local-notifications/android/src/main/java/com/capacitorjs/plugins/localnotifications/NotificationChannelManager.java
+@@ -95,7 +95,7 @@ public class NotificationChannelManager {
+                 }
+                 AudioAttributes audioAttributes = new AudioAttributes.Builder()
+                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
++                    .setUsage(channel.getString(CHANNEL_ID).startsWith("alarme") ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION)
+                     .build();
+                 Uri soundUri = Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.getPackageName() + "/raw/" + sound);
+                 notificationChannel.setSound(soundUri, audioAttributes);

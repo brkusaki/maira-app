@@ -274,3 +274,16 @@ html.noite .capa-foto::before{background:linear-gradient(90deg,rgba(74,30,56,.98
 /* Sincronização */
 .sync-card{border-color:color-mix(in srgb,var(--rosa) 45%,var(--line))}
 .codigo{font-size:1.7rem;font-weight:800;letter-spacing:3px;text-align:center;padding:12px;margin:6px 0 10px;border-radius:16px;background:var(--rosa-s);color:var(--rosa);user-select:all;-webkit-user-select:all}
+
+/* Ninar */
+.sons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 14px}
+.som-item{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sombra);text-align:left;min-height:128px}
+html.foto .som-item{background:var(--vidro);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.som-item b{display:block;font-size:.95rem;line-height:1.2}
+.som-item small{display:block;color:var(--mute);font-size:.78rem;line-height:1.3;margin-top:2px}
+.som-item .som-play{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--rosa-s);color:var(--rosa)}
+.som-item .som-play svg.i{width:16px;height:16px}
+.som-item.on{border:2px solid var(--rosa);background:color-mix(in srgb,var(--rosa) 14%,var(--card))}
+.som-item.on .som-play{background:var(--rosa);color:#fff}
+.som-item.on .bolha{animation:respira 2.4s ease-in-out infinite}
+.tocando{border-color:var(--rosa)}

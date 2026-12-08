@@ -35,7 +35,7 @@ const salvar = (semEnviar) => { localStorage.setItem(LS, JSON.stringify(S)); age
 // Configurações deste celular (não sincronizam)
 const DEV = (() => { try { return JSON.parse(localStorage.getItem('maira:dev')) || {}; } catch { return {}; } })();
 DEV.id = DEV.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
-DEV.alarmes = Object.assign({ mamada: S.cfg.lembreteMamada !== false, mamadaInsistir: true, fralda: true, fraldaHoras: 3, fraldaNoite: false, remedios: true }, DEV.alarmes || {});
+DEV.alarmes = Object.assign({ mamada: S.cfg.lembreteMamada !== false, repetir: true, mamadaInsistir: true, fralda: true, fraldaHoras: 3, fraldaNoite: false, remedios: true }, DEV.alarmes || {});
 DEV.adiado = DEV.adiado || {};
 const salvarDev = () => { try { localStorage.setItem('maira:dev', JSON.stringify(DEV)); } catch {} };
 salvarDev();
@@ -104,7 +104,13 @@ const plugin = n => NATIVO ? (CAP.Plugins[n] || CAP.registerPlugin(n)) : null;
 const LN = plugin('LocalNotifications');
 let NATIVO_BUILD = 0;
 const temSomAlarme = () => NATIVO_BUILD >= 14; // APK com res/raw/alarme.wav
-const canalAlarme = () => temSomAlarme() ? 'alarme2' : 'maira';
+const temAlarmeReal = () => NATIVO_BUILD >= 16; // APK com o plugin ajustado (canal de alarme, repetir)
+const canalAlarme = (repetir) => temAlarmeReal() ? ((repetir ?? DEV.alarmes.repetir) ? 'alarmeloop' : 'alarme3') : temSomAlarme() ? 'alarme2' : 'maira';
+const IDS_ALARME = [1, 2, 3, 10, 11];
+async function calarAlarmes(ids) {
+  if (!LN) return;
+  try { const d = await LN.getDeliveredNotifications(); const alvo = d.notifications.filter(n => (ids || IDS_ALARME).includes(n.id) || n.id >= 9000); if (alvo.length) await LN.removeDeliveredNotifications({ notifications: alvo }); } catch {}
+}
 const N = {
   timeouts: [],
   async iniciar() {
@@ -112,7 +118,11 @@ const N = {
     try { await LN.createChannel({ id: 'maira', name: 'Lembretes', description: 'Mamadas, remédios e lembretes', importance: 5, visibility: 1, vibration: true }); } catch {}
     try { await LN.createChannel({ id: 'urgente', name: 'Alertas de parto', importance: 5, visibility: 1, vibration: true }); } catch {}
     try { const inf = await plugin('App').getInfo(); NATIVO_BUILD = +inf.build || 0; } catch {}
-    if (temSomAlarme()) try { await LN.createChannel({ id: 'alarme2', name: 'Alarmes (mamada, fralda, remédios)', description: 'Toca com som de alarme', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
+    if (temAlarmeReal()) {
+      try { await LN.deleteChannel({ id: 'alarme2' }); } catch {}
+      try { await LN.createChannel({ id: 'alarmeloop', name: 'Alarmes que repetem (mamada e fralda)', description: 'Toca como alarme, mesmo no silencioso, até alguém mexer', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
+      try { await LN.createChannel({ id: 'alarme3', name: 'Alarmes (tocam uma vez)', description: 'Toca como alarme, mesmo no silencioso', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
+    } else if (temSomAlarme()) try { await LN.createChannel({ id: 'alarme2', name: 'Alarmes (mamada, fralda, remédios)', description: 'Toca com som de alarme', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
     try { await LN.registerActionTypes({ types: [
       { id: 'MAMADA', actions: [{ id: 'iniciar', title: 'Começou a mamar' }, { id: 'adiar', title: 'Adiar 15 min' }] },
       { id: 'FRALDA', actions: [{ id: 'xixi', title: 'Xixi' }, { id: 'coco', title: 'Cocô' }, { id: 'seca', title: 'Estava seca' }] },
@@ -157,6 +167,7 @@ const N = {
 
 function acaoNotif(e) {
   const n = (e && e.notification) || {}, x = n.extra || {}, a = e && e.actionId;
+  calarAlarmes(n.id != null ? IDS_ALARME.concat([n.id]) : null);
   if (a === 'iniciar') {
     if (!S.ativo.mamada) { const u = ultimos(S.mam)[0]; const l = u && u.tipo === 'peito' ? (u.ladoFim === 'E' ? 'D' : 'E') : 'E'; S.ativo.mamada = { ini: Date.now(), lado: l, ladoIni: l, desde: Date.now(), segE: 0, segD: 0 }; salvar(); }
     return ir('maya', 'mamadas');
@@ -199,7 +210,7 @@ function listaNotificacoes() {
     L.push(Object.assign({ id: 11, at: at + 15 * MIN, title: 'Já conferiu a fralda? 👶', body }, base));
   }
   // Remédios
-  const rc = DEV.alarmes.remedios ? canalAlarme() : 'maira';
+  const rc = DEV.alarmes.remedios ? canalAlarme(false) : 'maira';
   S.rem.filter(r => r.ativo !== false).forEach((r, i) => {
     const quem = r.quem === 'bebe' ? cfg.bebe : cfg.mae;
     const title = `💊 ${r.nome}` + (r.dose ? ` — ${r.dose}` : ''); const body = `Remédio de ${quem}. Toque para marcar que tomou.`;
@@ -431,12 +442,14 @@ function cardAlarmes() {
   <div class="grade"><button class="btn sec" data-a="notifPedir">Permitir</button><button class="btn sec" data-a="notifTeste">${ic('bell')} Testar alarme</button></div>
   <label class="check"><input type="checkbox" data-al="mamada" ${a.mamada ? 'checked' : ''}><span class="t"><b>Mamada</b> · tocar quando der a hora da próxima</span></label>
   <label style="margin-top:4px">Intervalo entre mamadas (minutos, contando do início da última)</label><input type="number" inputmode="numeric" data-cfg="intervaloMamada" value="${cfg.intervaloMamada}">
+  <label class="check"><input type="checkbox" data-al="repetir" ${a.repetir ? 'checked' : ''}><span class="t"><b>Tocar até alguém mexer</b> (como despertador, no máximo 4 min). Desmarcado: toca uma vez.</span></label>
   <label class="check"><input type="checkbox" data-al="mamadaInsistir" ${a.mamadaInsistir ? 'checked' : ''}><span class="t">Insistir: tocar de novo em 5 e 10 minutos se ninguém começar a mamada</span></label>
   <label class="check"><input type="checkbox" data-al="fralda" ${a.fralda ? 'checked' : ''}><span class="t"><b>Conferir fralda</b> · tocar quando passar esse tempo desde a última troca</span></label>
   <div class="chips" style="margin:6px 0 4px">${[2, 3, 4].map(h => `<button class="chip ${a.fraldaHoras === h ? 'on' : ''}" data-a="alFraldaH" data-h="${h}">a cada ${h}h</button>`).join('')}</div>
   <label class="check"><input type="checkbox" data-al="fraldaNoite" ${a.fraldaNoite ? 'checked' : ''}><span class="t">Fralda também de madrugada (23h às 6h)</span></label>
   <label class="check"><input type="checkbox" data-al="remedios" ${a.remedios ? 'checked' : ''}><span class="t"><b>Remédios</b> com som de alarme</span></label>
-  <p class="mute" style="font-size:.85rem">Na notificação aparecem botões: <b>Começou a mamar</b> e <b>Adiar 15 min</b>; na fralda, <b>Xixi</b>, <b>Cocô</b> e <b>Estava seca</b>. Cada celular escolhe os seus alarmes.</p>
+  ${NATIVO && !temAlarmeReal() ? '<p class="tag" style="display:block;padding:8px 12px;border-radius:12px">Instale o APK novo para o alarme tocar mesmo no silencioso.</p>' : ''}
+  <p class="mute" style="font-size:.85rem">Os alarmes tocam pelo volume de <b>alarme</b> do celular, mesmo no silencioso. Na notificação aparecem botões: <b>Começou a mamar</b> e <b>Adiar 15 min</b>; na fralda, <b>Xixi</b>, <b>Cocô</b> e <b>Estava seca</b>. Cada celular escolhe os seus alarmes.</p>
   <label>Meta de água (ml)</label><input type="number" data-cfg="metaAgua" value="${cfg.metaAgua}"></div>`;
 }
 
@@ -658,35 +671,109 @@ function vSono() {
   return h;
 }
 
-/* Ruído branco */
-const Som = { ctx: null, node: null, gain: null, tipo: null, fimEm: 0, t: null };
-function tocar(tipo) {
-  pararSom();
-  const ctx = Som.ctx || (Som.ctx = new (window.AudioContext || window.webkitAudioContext)());
-  ctx.resume && ctx.resume();
-  const len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-  let b0 = 0, b1 = 0, b2 = 0, last = 0;
+/* Ninar: ruídos e caixinhas de música (gerados no próprio celular, funcionam sem internet) */
+const Som = { ctx: null, master: null, camadas: {}, cache: {}, fimEm: 0, t: null, tFade: null };
+const RUIDOS = [
+  ['branco', 'sparkles', 'azul', 'Ruído branco', 'Chiado de TV fora do ar'],
+  ['shh', 'message-circle-heart', 'rosa', 'Shhh', 'Igual a gente fazendo shhh no ouvido'],
+  ['secador', 'sun', 'ouro', 'Secador de cabelo', 'Um clássico para acalmar'],
+  ['ventilador', 'glass-water', 'lilas', 'Ventilador', 'Grave e constante'],
+  ['chuva', 'droplets', 'verde', 'Chuva', 'Suave, sem trovão'],
+  ['mar', 'droplet', 'azul', 'Ondas do mar', 'Vai e vem devagar'],
+  ['coracao', 'heart', 'rosa', 'Coração da mamãe', 'Batimentos calmos, como na barriga'],
+  ['utero', 'baby', 'lilas', 'Barriguinha', 'Som abafado com batimentos ao fundo'],
+];
+const MUSICAS = [
+  ['brahms', 'Canção de ninar de Brahms', 'Caixinha de música'],
+  ['estrela', 'Brilha, brilha, estrelinha', 'Caixinha de música'],
+  ['caixinha', 'Acalanto', 'Melodia calminha que se repete'],
+];
+const MELODIAS = {
+  estrela: { bat: 0.62, n: [[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[67,1],[67,1],[65,1],[65,1],[64,1],[64,1],[62,2],[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,3]] },
+  brahms: { bat: 0.58, n: [[64,.5],[64,.5],[67,2],[64,.5],[64,.5],[67,2],[64,.5],[67,.5],[72,1],[71,1.5],[69,.5],[69,1],[67,1],[62,.5],[64,.5],[65,1],[62,1],[62,.5],[64,.5],[65,2],[62,.5],[65,.5],[71,.5],[69,.5],[67,1],[71,1],[72,2],[60,.5],[60,.5],[72,2],[69,.5],[65,.5],[67,2],[64,.5],[60,.5],[65,1],[67,1],[69,1],[67,2],[60,.5],[60,.5],[72,2],[69,.5],[65,.5],[67,2],[64,.5],[60,.5],[65,1],[64,1],[62,1],[60,3]] },
+  caixinha: { bat: 0.45, n: [].concat(...[[60, 64, 67, 64], [57, 60, 64, 60], [53, 57, 60, 57], [55, 59, 62, 59]].map(a => a.concat(a).map((m, i) => [m + 12, i === 7 ? 1.5 : 1]))) },
+};
+function gerarRuido(tipo, sr) {
+  const seg = { mar: 20, shh: 6.4, coracao: 6.8, utero: 6.8 }[tipo] || 6, len = Math.floor(sr * seg);
+  const d = new Float32Array(len); let b0 = 0, b1 = 0, b2 = 0, br = 0, hp = 0, ult = 0;
   for (let i = 0; i < len; i++) {
-    const w = Math.random() * 2 - 1;
-    if (tipo === 'branco') d[i] = w * 0.35;
-    else if (tipo === 'rosa') { b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.08; }
-    else { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2; }
-    if (tipo === 'utero') d[i] *= 0.75 + 0.25 * Math.max(0, Math.sin(2 * Math.PI * i / ctx.sampleRate * 1.1)) ** 6;
+    const t = i / sr, w = Math.random() * 2 - 1;
+    b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527; const rosa = (b0 + b1 + b2 + w * 0.1848) * 0.11;
+    br = (br + 0.02 * w) / 1.02; const marrom = br * 3.3;
+    hp = 0.88 * (hp + w - ult); ult = w; // agudo (passa-alta)
+    let v;
+    if (tipo === 'branco') v = w * 0.32;
+    else if (tipo === 'chuva') v = rosa * 0.9 + (Math.random() < 0.0009 ? (Math.random() - 0.5) * 0.5 : 0);
+    else if (tipo === 'ventilador') v = marrom * 0.95 + Math.sin(2 * Math.PI * 58 * t) * 0.03;
+    else if (tipo === 'mar') { const onda = Math.pow(Math.sin(Math.PI * t / 10), 2); v = rosa * (0.25 + 0.85 * onda) + marrom * 0.35; }
+    else if (tipo === 'secador') v = hp * 0.16 + marrom * 0.5 + (Math.sin(2 * Math.PI * 165 * t) * 0.05 + Math.sin(2 * Math.PI * 330 * t) * 0.03 + Math.sin(2 * Math.PI * 495 * t) * 0.015) * (0.9 + 0.1 * Math.sin(2 * Math.PI * 0.7 * t));
+    else if (tipo === 'shh') { const f = (t % 1.6) / 1.6; const env = f < 0.12 ? f / 0.12 : f < 0.7 ? 1 : Math.max(0, 1 - (f - 0.7) / 0.3); v = hp * 0.42 * (0.15 + 0.85 * env); }
+    else { // coração e barriguinha: batimentos a ~70 por minuto
+      const p = t % 0.85, bat = Math.sin(2 * Math.PI * 52 * p) * Math.exp(-p * 28) + (p > 0.27 ? Math.sin(2 * Math.PI * 46 * (p - 0.27)) * Math.exp(-(p - 0.27) * 30) * 0.7 : 0);
+      v = tipo === 'coracao' ? bat * 0.75 + marrom * 0.18 : marrom * 0.75 + bat * 0.45;
+    }
+    d[i] = v;
   }
-  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-  const g = ctx.createGain(); g.gain.value = (S.vol ?? 0.7);
-  src.connect(g).connect(ctx.destination); src.start();
-  Object.assign(Som, { node: src, gain: g, tipo });
+  const fade = Math.floor(sr * 0.05); for (let i = 0; i < fade; i++) { const k = i / fade; d[len - 1 - i] = d[len - 1 - i] * k + d[i] * (1 - k); }
+  // mesmo volume percebido para todos os ruídos
+  let q = 0; for (let i = 0; i < len; i++) q += d[i] * d[i]; const rms = Math.sqrt(q / len) || 1, alvo = tipo === 'coracao' ? 0.16 : 0.12;
+  for (let i = 0; i < len; i++) d[i] = Math.max(-0.95, Math.min(0.95, d[i] * alvo / rms));
+  return d;
+}
+function gerarMusica(id, sr) {
+  const m = MELODIAS[id]; const tot = m.n.reduce((s, x) => s + x[1], 0) * m.bat + 1.5;
+  const len = Math.floor(sr * tot), d = new Float32Array(len); let t0 = 0.2;
+  for (const [nota, dur] of m.n) {
+    const f = 440 * Math.pow(2, (nota + 12 - 69) / 12); const ini = Math.floor(t0 * sr), n = Math.floor(sr * 2.2);
+    for (let i = 0; i < n && ini + i < len; i++) {
+      const t = i / sr, env = Math.min(1, t / 0.004) * Math.exp(-t * 2.6);
+      d[ini + i] += env * (Math.sin(2 * Math.PI * f * t) * 0.5 + Math.sin(2 * Math.PI * f * 2.76 * t) * 0.12 * Math.exp(-t * 6) + Math.sin(2 * Math.PI * f * 5.4 * t) * 0.05 * Math.exp(-t * 10));
+    }
+    t0 += dur * m.bat;
+  }
+  let mx = 0; for (let i = 0; i < len; i++) mx = Math.max(mx, Math.abs(d[i])); for (let i = 0; i < len; i++) d[i] = d[i] / mx * 0.55;
+  return d;
+}
+function contextoSom() {
+  if (!Som.ctx) { Som.ctx = new (window.AudioContext || window.webkitAudioContext)(); Som.master = Som.ctx.createGain(); Som.master.connect(Som.ctx.destination); }
+  Som.ctx.resume && Som.ctx.resume(); Som.master.gain.cancelScheduledValues(0); Som.master.gain.value = S.vol ?? 0.7;
+  return Som.ctx;
+}
+function tocarCamada(camada, tipo) {
+  const ctx = contextoSom(); const chave = camada + tipo;
+  if (!Som.cache[chave] && !tocarCamada.preparando) { tocarCamada.preparando = true; toast('Preparando o som...', 2500); setTimeout(() => { tocarCamada.preparando = false; tocarCamada(camada, tipo); }, 60); return; }
+  pararCamada(camada);
+  if (!Som.cache[chave]) { const dados = camada === 'musica' ? gerarMusica(tipo, ctx.sampleRate) : gerarRuido(tipo, ctx.sampleRate); const b = ctx.createBuffer(1, dados.length, ctx.sampleRate); b.getChannelData(0).set(dados); Som.cache[chave] = b; }
+  const src = ctx.createBufferSource(); src.buffer = Som.cache[chave]; src.loop = true;
+  const g = ctx.createGain(); g.gain.value = camada === 'musica' ? (S.volMusica ?? 0.8) : 1;
+  src.connect(g).connect(Som.master); src.start();
+  Som.camadas[camada] = { src, g, tipo };
+  if (Som.fimMin && !Som.fimEm) programarDesligar(Som.fimMin);
   render();
 }
-function pararSom() { try { Som.node && Som.node.stop(); } catch {} Som.node = null; Som.tipo = null; clearTimeout(Som.t); Som.fimEm = 0; }
+function pararCamada(c) { const x = Som.camadas[c]; if (x) { try { x.src.stop(); } catch {} delete Som.camadas[c]; } }
+function pararSom() { pararCamada('ruido'); pararCamada('musica'); clearTimeout(Som.t); clearTimeout(Som.tFade); Som.fimEm = 0; }
+function tocandoAlgo() { return !!(Som.camadas.ruido || Som.camadas.musica); }
+function programarDesligar(m) {
+  clearTimeout(Som.t); clearTimeout(Som.tFade); Som.fimEm = 0;
+  if (!m) return;
+  Som.fimEm = Date.now() + m * MIN;
+  const fade = Math.min(60e3, m * MIN / 2);
+  Som.tFade = setTimeout(() => { if (Som.master) { const t = Som.ctx.currentTime; Som.master.gain.setValueAtTime(Som.master.gain.value, t); Som.master.gain.linearRampToValueAtTime(0.0001, t + fade / 1000); } }, m * MIN - fade);
+  Som.t = setTimeout(() => { pararSom(); if (V.tab === 'maya') render(); }, m * MIN);
+}
 function vNinar() {
-  const tipos = [['branco', 'sparkles', 'azul', 'Ruído branco', 'Chiado tipo TV fora do ar'], ['rosa', 'droplets', 'verde', 'Chuva', 'Mais suave'], ['marrom', 'glass-water', 'lilas', 'Mar / ventilador', 'Grave e calmo'], ['utero', 'heart', 'rosa', 'Barriguinha', 'Som grave com pulsação']];
-  return `<div class="card"><p class="mute" style="margin:0">Sons contínuos acalmam muitos bebês porque lembram o barulho de dentro da barriga. Deixe o celular a uns 2 metros dela e o volume baixo.</p></div>
-  ${tipos.map(([k, i, c, n, d]) => `<button class="card linha entre" style="${Som.tipo === k ? 'border:2px solid var(--rosa)' : ''}" data-a="${Som.tipo === k ? 'somParar' : 'som'}" data-t="${k}"><span class="linha"><i class="bolha b-${c}">${ic(i)}</i><span><b>${n}</b><br><small>${d}</small></span></span><i class="bolha ${Som.tipo === k ? 'b-alerta' : 'b-rosa'}" style="border-radius:50%">${ic(Som.tipo === k ? 'square' : 'play')}</i></button>`).join('')}
+  const r = Som.camadas.ruido && Som.camadas.ruido.tipo, mu = Som.camadas.musica && Som.camadas.musica.tipo;
+  const item = (camada, k, icone, cor, nome, desc, on) => `<button class="som-item ${on ? 'on' : ''}" data-a="${on ? 'somParar' : 'som'}" data-c="${camada}" data-t="${k}"><i class="bolha b-${cor}">${ic(icone)}</i><span><b>${nome}</b><small>${desc}</small></span><i class="som-play">${ic(on ? 'square' : 'play')}</i></button>`;
+  return `${tocandoAlgo() ? `<div class="card tocando"><div class="linha entre"><span><span class="rotulo">Tocando agora</span><br><b>${[r && RUIDOS.find(x => x[0] === r)[3], mu && MUSICAS.find(x => x[0] === mu)[1]].filter(Boolean).join(' + ')}</b>${Som.fimEm ? `<br><small>Desliga devagarinho às ${hora(Som.fimEm)}</small>` : ''}</span><button class="btn mini perigo" data-a="somTudo">${ic('square')} Parar</button></div></div>` : ''}
   <div class="card"><label style="margin-top:0">Volume</label><input type="range" min="0.05" max="1" step="0.05" value="${S.vol ?? 0.7}" data-in="vol">
-  <label>Desligar sozinho</label><div class="chips">${[15, 30, 60, 0].map(m => `<button class="chip" data-a="somTimer" data-m="${m}">${m ? m + ' min' : 'Nunca'}</button>`).join('')}</div>
-  ${Som.fimEm ? `<p class="mute">Desliga às ${hora(Som.fimEm)}</p>` : ''}</div>
+  <label>Desligar sozinho (abaixa o som devagar no final)</label><div class="chips">${[15, 30, 45, 60, 120, 0].map(m => `<button class="chip ${(Som.fimMin ?? 0) === m && (m === 0 || Som.fimEm) ? 'on' : ''}" data-a="somTimer" data-m="${m}">${m ? (m >= 60 ? m / 60 + 'h' : m + ' min') : 'Nunca'}</button>`).join('')}</div></div>
+  <h2>Ruídos</h2><p class="mute" style="margin-top:-6px">Lembram o barulho de dentro da barriga. Deixe o celular a uns 2 metros dela, com volume baixo.</p>
+  <div class="sons">${RUIDOS.map(([k, i, c, n, d]) => item('ruido', k, i, c, n, d, r === k)).join('')}</div>
+  <h2>Caixinha de música</h2><p class="mute" style="margin-top:-6px">Dá para tocar junto com um ruído, por exemplo chuva com a de Brahms.</p>
+  <div class="sons">${MUSICAS.map(([k, n, d]) => item('musica', k, 'music', 'rosa', n, d, mu === k)).join('')}</div>
+  ${mu ? `<div class="card"><label style="margin-top:0">Volume da música</label><input type="range" min="0.1" max="1" step="0.05" value="${S.volMusica ?? 0.8}" data-in="volMusica"></div>` : ''}
+  <p class="mute" style="font-size:.85rem">Enquanto ela dorme, não feche o app (deslizar ele para fora das tarefas recentes): pode apagar a tela normalmente.</p>
   <button class="card linha" data-a="luz"><i class="bolha b-ouro">${ic('lamp-desk')}</i><span><h3>Luz de mamada</h3><small>Deixa a tela com uma luz laranja bem fraquinha para amamentar de madrugada sem acender a luz do quarto. Toque na tela para sair.</small></span></button>`;
 }
 
@@ -854,7 +941,7 @@ async function abrirFilme(soId, inicio = 0) {
   const el = document.createElement('div'); el.id = 'filme';
   el.innerHTML = `<div class="barras">${F.cenas.map(() => '<i><b></b></i>').join('')}</div><button class="fechar" aria-label="Fechar">${ic('plus', 'x')}</button><div id="palco"></div><div class="dica-filme">Segure para pausar · toque nos lados para passar</div>`;
   document.body.appendChild(el);
-  try { if (Som.tipo) pararSom(); } catch {}
+  try { if (tocandoAlgo()) pararSom(); } catch {}
   let x0 = 0, y0 = 0, t0 = 0, holdT = 0, arrastou = false, apertado = false;
   el.addEventListener('pointerdown', e => {
     if (e.target.closest('.fechar')) return;
@@ -1225,8 +1312,8 @@ const A = {
   fralda: el => { const r = { id: uid(), t: Date.now(), xixi: el.dataset.x === '1', coco: el.dataset.c === '1' }; S.fr.push(r); vibrar(); salvar(); render(); toast((r.xixi ? '💧' : '') + (r.coco ? '💩' : '') + ' anotado'); },
   sono: () => { if (S.ativo.sono) { S.sono.push({ id: uid(), ini: S.ativo.sono, fim: Date.now() }); toast(`Dormiu ${dur(Date.now() - S.ativo.sono)} ☀️`); delete S.ativo.sono; } else { S.ativo.sono = Date.now(); toast('Bons sonhos, ' + cfg.bebe + ' 😴'); } vibrar(); salvar(); render(); },
   // Som
-  som: el => tocar(el.dataset.t), somParar: () => { pararSom(); render(); },
-  somTimer: el => { const m = +el.dataset.m; clearTimeout(Som.t); Som.fimEm = 0; if (m) { Som.fimEm = Date.now() + m * MIN; Som.t = setTimeout(() => { pararSom(); if (V.tab === 'maya') render(); }, m * MIN); } render(); },
+  som: el => { tocarCamada(el.dataset.c || 'ruido', el.dataset.t); vibrar(15); }, somParar: el => { pararCamada(el.dataset.c || 'ruido'); if (!tocandoAlgo()) pararSom(); render(); }, somTudo: () => { pararSom(); render(); },
+  somTimer: el => { const m = +el.dataset.m; Som.fimMin = m; programarDesligar(tocandoAlgo() ? m : 0); if (!tocandoAlgo() && m) toast('Escolha um som: o timer começa junto'); render(); },
   // Crescimento
   cresNovo: () => modal(`<h2>📏 Peso e medidas</h2><label>Data</label><input id="cD" type="date" value="${paraInput(Date.now()).slice(0, 10)}"><label>Peso (gramas)</label><input id="cG" type="number" inputmode="numeric" placeholder="3250"><div class="grade"><div><label>Comprimento (cm)</label><input id="cCm" type="number" inputmode="decimal"></div><div><label>Perímetro cefálico (cm)</label><input id="cPc" type="number" inputmode="decimal"></div></div><button class="btn bloco" style="margin-top:14px" data-a="cresSalvar">Salvar</button>`),
   cresSalvar: () => { S.cres.push({ id: uid(), t: dataLocal($('#cD').value) || Date.now(), g: +$('#cG').value || 0, cm: $('#cCm').value, pc: $('#cPc').value }); salvar(); fecharModal(); render(); },
@@ -1341,7 +1428,11 @@ const A = {
   fotoMaya: () => { localStorage.removeItem('maira:fundo'); cfg.semFundo = false; salvar(); render(); },
   tema: el => { cfg.tema = el.dataset.t; salvar(); render(); },
   notifPedir: async () => { const ok = await N.pedir(); toast(ok ? 'Notificações ativadas 🔔' : 'Permissão negada: libere nas configurações do Android'); render(); },
-  notifTeste: async () => { await N.pedir(); await N.agora(`Hora da mamada da ${cfg.bebe} 🍼`, 'Teste do alarme: os botões aparecem quando você puxa a notificação pra baixo.', 'maya', 'mamadas', canalAlarme(), 'MAMADA'); toast('Alarme enviado!'); },
+  notifTeste: async () => {
+    await N.pedir();
+    if (LN) { await LN.schedule({ notifications: [{ id: 9000 + Math.floor(Math.random() * 900), title: `Hora da mamada da ${cfg.bebe} 🍼`, body: 'Teste: saia do app e espere 5 segundos. Puxe a notificação para ver os botões.', channelId: canalAlarme(), actionTypeId: 'MAMADA', smallIcon: 'ic_stat_icon', schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, extra: { tab: 'maya', sub: 'mamadas' } }] }); toast('Saia do app: o alarme toca em 5 segundos', 4000); }
+    else { N.web('Teste', 'Alarme'); toast('No navegador o alarme é só uma notificação'); }
+  },
   // Nascimento
   nasceu: () => modal(`<h2>🎉 A ${esc(cfg.bebe)} nasceu!</h2><label>Data e hora</label><input id="nH" type="datetime-local" value="${paraInput(Date.now())}">
     <div class="grade"><div><label>Peso (g)</label><input id="nP" type="number" inputmode="numeric" placeholder="3200"></div><div><label>Comprimento (cm)</label><input id="nC" type="number" inputmode="decimal" placeholder="49"></div></div>
@@ -1500,7 +1591,8 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.plano) { S.plano[el.dataset.plano] = el.value; localStorage.setItem(LS, JSON.stringify(S)); }
   if (el.dataset.in === 'veu') { cfg.veu = +el.value; document.documentElement.style.setProperty('--veu', cfg.veu); localStorage.setItem(LS, JSON.stringify(S)); }
-  if (el.dataset.in === 'vol') { S.vol = +el.value; if (Som.gain) Som.gain.gain.value = S.vol; localStorage.setItem(LS, JSON.stringify(S)); }
+  if (el.dataset.in === 'volMusica') { S.volMusica = +el.value; if (Som.camadas.musica) Som.camadas.musica.g.gain.value = S.volMusica; localStorage.setItem(LS, JSON.stringify(S)); }
+  if (el.dataset.in === 'vol') { S.vol = +el.value; if (Som.master) Som.master.gain.value = S.vol; localStorage.setItem(LS, JSON.stringify(S)); }
 });
 
 /* Deslizar para os lados troca de aba */
@@ -1542,7 +1634,7 @@ function tick() {
 setInterval(tick, 1000);
 setInterval(() => { if ($('#modal').hidden && !document.activeElement.matches('input,textarea,select')) render(); }, 60e3);
 let escondidoEm = 0;
-document.addEventListener('visibilitychange', () => { if (document.hidden) escondidoEm = Date.now(); if (!document.hidden) { if (escondidoEm && Date.now() - escondidoEm > 3 * MIN) sortearRecado(); render(); agendarDepois(); procurarAtualizacao(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) escondidoEm = Date.now(); if (!document.hidden) { calarAlarmes(); if (escondidoEm && Date.now() - escondidoEm > 3 * MIN) sortearRecado(); render(); agendarDepois(); procurarAtualizacao(); } });
 
 /* Luz noturna */
 $('#btnTema').addEventListener('click', () => { cfg.tema = document.documentElement.classList.contains('noite') ? 'claro' : 'noite'; salvar(); render(); toast(cfg.tema === 'noite' ? 'Tema escuro' : 'Tema claro'); });
