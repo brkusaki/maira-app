@@ -440,6 +440,7 @@ function cardAlarmes() {
   const a = DEV.alarmes;
   return `<div class="card"><h3>Alarmes deste celular</h3><p class="mute" id="notifStatus">Verificando...</p>
   <div class="grade"><button class="btn sec" data-a="notifPedir">Permitir</button><button class="btn sec" data-a="notifTeste">${ic('bell')} Testar alarme</button></div>
+  <button class="btn sec bloco" style="margin-top:8px" data-a="diagAlarme">Diagnóstico do alarme</button>
   <label class="check"><input type="checkbox" data-al="mamada" ${a.mamada ? 'checked' : ''}><span class="t"><b>Mamada</b> · tocar quando der a hora da próxima</span></label>
   <label style="margin-top:4px">Intervalo entre mamadas (minutos, contando do início da última)</label><input type="number" inputmode="numeric" data-cfg="intervaloMamada" value="${cfg.intervaloMamada}">
   <label class="check"><input type="checkbox" data-al="repetir" ${a.repetir ? 'checked' : ''}><span class="t"><b>Tocar até alguém mexer</b> (como despertador, no máximo 4 min). Desmarcado: toca uma vez.</span></label>
@@ -1356,7 +1357,7 @@ const A = {
   contatoApagar: el => { cfg.contatos.splice(+el.dataset.i, 1); salvar(); fecharModal(); render(); },
   // Mais
   lembAdd: () => { const t = $('#lembTit').value.trim(); if (!t) return toast('Escreva o lembrete'); S.lemb.push({ id: uid(), titulo: t, quando: deInput($('#lembQ').value), obs: $('#lembObs').value.trim() }); salvar(); render(); toast('Lembrete salvo ⏰'); },
-  compartilhar: el => compartilhar(el.dataset.q === 'backup' ? JSON.stringify(S) : textoResumo(), el.dataset.q === 'backup'),
+  compartilhar: el => compartilhar(el.dataset.q === 'diag' ? A.diagAlarme.txt : el.dataset.q === 'backup' ? JSON.stringify(S) : textoResumo(), el.dataset.q === 'backup'),
   exportar: () => exportarBackup(),
   importar: () => modal(`<h2>Importar dados</h2><p class="mute">Escolha o arquivo que veio do outro celular (se veio pelo WhatsApp, procure na pasta WhatsApp Documents ou Downloads). Ou cole o texto do backup.</p>
     <label class="mbtn" style="margin:10px 0">${ic('download')}<span>Escolher arquivo</span><input type="file" id="impArq" hidden></label>
@@ -1423,6 +1424,14 @@ const A = {
   famCompart: () => compartilhar(`Código do app da ${cfg.bebe}: ${fmtCod(DEV.familia)}\nNo app: Mais → Ajustes → Tenho um código`),
   famSair: () => { if (!confirm('Parar de sincronizar este celular? Os dados que já estão aqui continuam.')) return; sairFamilia(); render(); },
   alFraldaH: el => { DEV.alarmes.fraldaHoras = +el.dataset.h; salvarDev(); agendarDepois(); render(); },
+  diagAlarme: async () => {
+    let txt = `App (APK): ${NATIVO_BUILD || '?'} · Versão: ${VERSAO}\nAlarme de verdade: ${temAlarmeReal() ? 'sim' : 'não'} · Canal usado: ${canalAlarme()}\n`;
+    try { txt += 'Permissão: ' + (await LN.checkPermissions()).display + '\n'; } catch (e) { txt += 'Permissão: erro\n'; }
+    try { const c = await LN.listChannels(); txt += '\nCanais:\n' + c.channels.map(x => `• ${x.id} — importância ${x.importance}, som: ${x.sound || 'nenhum'}, vibra: ${x.vibration}`).join('\n'); } catch (e) { txt += 'Canais: erro ' + (e.message || e); }
+    try { const p = await LN.getPending(); txt += `\n\nAlarmes agendados: ${p.notifications.length}`; const prox = p.notifications.map(n => n.schedule && n.schedule.at).filter(Boolean).sort()[0]; if (prox) txt += ` (próximo ${new Date(prox).toLocaleString('pt-BR')})`; } catch {}
+    modal(`<h2>Diagnóstico do alarme</h2><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--bg2);padding:12px;border-radius:12px">${esc(txt)}</pre><button class="btn bloco" data-a="compartilhar" data-q="diag">Copiar / enviar</button>`);
+    A.diagAlarme.txt = txt;
+  },
   luz: () => { $('#luz').hidden = false; },
   fotoTirar: () => { if (fotoPropria()) localStorage.removeItem('maira:fundo'); else cfg.semFundo = true; salvar(); render(); },
   fotoMaya: () => { localStorage.removeItem('maira:fundo'); cfg.semFundo = false; salvar(); render(); },
