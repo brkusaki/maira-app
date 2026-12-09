@@ -297,6 +297,8 @@
   </div>
   <div class="group">
     <h4>Tela</h4>
+    <p class="sub" id="lockInfo" hidden>Pode bloquear o celular: a babá continua ouvindo e alertando. Com a tela bloqueada a câmera para de mandar a imagem, e isso economiza bateria nos dois celulares.</p>
+    <label class="check" id="lockAudioRow" hidden><input type="checkbox" id="lockAudio" checked> Com a tela bloqueada, tocar o som do quarto (desligado gasta ainda menos: só os alertas)</label>
     <button id="monBlackout">🌙 Apagar tela (continua ouvindo e alertando)</button>
     <button id="notifBtn">🔔 Ativar notificações</button>
     <p class="sub" id="notifInfo"></p>
@@ -450,7 +452,7 @@ function drawZone(el, z) {
 const QUALITIES = { low: [640, 360], mid: [1280, 720], high: [1920, 1080] };
 const cam = {
   peer: null, stream: null, code: '', facing: 'environment', monitors: new Map(), retryT: null, battery: null,
-  zone: null, analyser: null, abuf: null, srcNode: null, sound: null, autoDarkDone: false, firstConnectAt: 0
+  zone: null, analyser: null, abuf: null, srcNode: null, sound: null, autoDarkDone: false, firstConnectAt: 0, lowPower: false
 };
 const md = { cv: document.createElement('canvas'), ctx: null, prev: null, level: 0, lightAt: 0 };
 
@@ -500,7 +502,7 @@ async function openMedia() {
   const v = $('localVideo');
   v.srcObject = s;
   v.onloadedmetadata = v.onresize = sizePreview;
-  md.prev = null;
+  md.prev = null; cam.lowPower = false;
   // nível de som do quarto (pra mandar pro monitor)
   try {
     const ctx = getAudioCtx();
@@ -518,6 +520,7 @@ async function openMedia() {
       if (nt) await sender.replaceTrack(nt).catch(err => console.warn(err));
     }
   }
+  updatePower();
 }
 
 function sizePreview() {
@@ -640,6 +643,7 @@ function onMonitorConn(conn) {
     const m = cam.monitors.get(conn.peer); if (!m || m.conn !== conn || !d) return;
     m.lastSeen = Date.now();
     if (d.type === 'media-restart') callMonitor(conn.peer);
+    if (d.type === 'want') { m.want = { video: d.video !== false, audio: d.audio !== false }; applyWant(m); updatePower(); }
     if (d.type === 'zone') {
       cam.zone = validZone(d.zone);
       store.set('camZone', JSON.stringify(cam.zone));
@@ -666,13 +670,38 @@ function callMonitor(id) {
   call.on('error', e => console.warn('call', e));
 }
 
+/* ---- Economia: monitor com a tela bloqueada não recebe vídeo (e, se quiser, nem som) ---- */
+function applyWant(m) {
+  const pc = m.call && m.call.peerConnection; if (!pc) return;
+  for (const sender of pc.getSenders()) {
+    const kind = sender.track ? sender.track.kind : null; if (!kind) continue;
+    const on = !m.want || m.want[kind] !== false;
+    let p; try { p = sender.getParameters(); } catch (e) { continue; }
+    if (!p.encodings || !p.encodings.length) continue;          // ainda negociando: tenta no próximo camTick
+    if (p.encodings.every(x => x.active === on)) continue;
+    p.encodings.forEach(x => x.active = on);
+    sender.setParameters(p).catch(err => console.warn('setParameters', err));
+  }
+}
+// Ninguém olhando a imagem: a câmera filma pequeno e devagar (só pro alerta de movimento)
+async function updatePower() {
+  const low = cam.monitors.size > 0 && [...cam.monitors.values()].every(m => m.want && m.want.video === false);
+  if (low === cam.lowPower || !cam.stream) return;
+  cam.lowPower = low;
+  const t = cam.stream.getVideoTracks()[0]; if (!t) return;
+  const [w, h] = low ? [320, 180] : (QUALITIES[$('quality').value] || QUALITIES.mid);
+  try { await t.applyConstraints({ width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: low ? 8 : 24, max: 30 } }); }
+  catch (e) { console.warn('applyConstraints', e); }
+  md.prev = null;
+}
+
 function dropMonitor(id) {
   const m = cam.monitors.get(id); if (!m) return;
   cam.monitors.delete(id);
   try { m.call && m.call.close(); } catch (e) {}
   try { m.conn.close(); } catch (e) {}
   if (m.audioEl) { m.audioEl.srcObject = null; m.audioEl.remove(); }
-  updateViewers();
+  updateViewers(); updatePower();
 }
 
 function updateViewers() {
@@ -692,6 +721,7 @@ function camTick() {
     if (now - m.lastSeen > 15000) { dropMonitor(id); continue; }
     sendPing(m);
     if (!m.call && m.conn.open) callMonitor(id);
+    else applyWant(m);
   }
 }
 async function startBattery() {
@@ -756,6 +786,9 @@ function loadMonitorPrefs() {
   $('bright').value = store.get('bright', '100');
   $('soundOn').checked = store.get('alertsOn', '1') === '1';
   $('motionOn').checked = store.get('motionOn', '1') === '1';
+  $('lockAudio').checked = store.get('lockAudio', '1') === '1';
+  $('lockInfo').hidden = $('lockAudioRow').hidden = !isApp;
+  $('monBlackout').hidden = isApp;
   mon.rot = Number(store.get('rot', '0')) || 0;
   mon.events = store.json('events', []).filter(e => Date.now() - e.t < 86400000);
   applyBright(); drawThresholds(); updateNotifInfo();
@@ -777,7 +810,7 @@ function monitorConnect(code) {
   if (params.has('c')) history.replaceState(null, '', location.pathname);
   show('none'); $('viewer').hidden = false;
   $('connInfo').textContent = 'Câmera ' + fmtCode(c);
-  keepAwake();
+  if (!isApp) keepAwake();   // no app a tela pode bloquear: o serviço segura o resto
   native('requestNotifications').then(() => native('startService', { mode: 'monitor', text: 'Câmera ' + fmtCode(c) }));
   addEvent('start', 'Monitor ligado');
   layoutStage();
@@ -839,6 +872,7 @@ function dialCamera() {
   conn.on('open', () => {
     mon.lastSeen = Date.now();
     conn.send({ type: 'hello', v: 2 });
+    sendWant(true);
     if (mon.state !== 'live') setMonState('waiting', 'Recebendo vídeo…');
   });
   conn.on('data', d => {
@@ -925,8 +959,28 @@ function monTick() {
   if (mon.state === 'waiting' && mon.conn && mon.conn.open && !mon.call && mon.tick % 5 === 0) {
     try { mon.conn.send({ type: 'media-restart' }); } catch (e) {}
   }
-  if (mon.conn && mon.conn.open && mon.tick % 3 === 0) { try { mon.conn.send({ type: 'ping' }); } catch (e) {} }
+  if (mon.conn && mon.conn.open && mon.tick % 3 === 0) { try { mon.conn.send({ type: 'ping' }); } catch (e) {} sendWant(true); }
 }
+
+// Diz pra câmera o que mandar: tela bloqueada = sem vídeo (e sem som, se escolhido)
+let screenOff = false;
+function sendWant(force) {
+  if (!isApp) return;
+  const w = { video: !screenOff, audio: !screenOff || $('lockAudio').checked };
+  const k = w.video + ',' + w.audio;
+  if (!force && k === mon.wantKey) return;
+  mon.wantKey = k;
+  if (mon.conn && mon.conn.open) { try { mon.conn.send({ type: 'want', ...w }); } catch (e) {} }
+}
+function setScreenOff(off) {
+  if (!mon.started || screenOff === off) return;
+  screenOff = off;
+  sendWant();
+  if (!off) { const v = $('remoteVideo'); if (v.srcObject && v.paused) v.play().catch(() => {}); }
+}
+document.addEventListener('visibilitychange', () => setScreenOff(document.visibilityState === 'hidden'));
+document.addEventListener('pause', () => setScreenOff(true));     // eventos do Capacitor
+document.addEventListener('resume', () => setScreenOff(false));
 
 function showBattery(b) {
   const el = $('camBattery');
@@ -954,6 +1008,7 @@ function currentMotion() { return Date.now() - mon.remote.at < 1500 ? mon.remote
 
 function meterTick() {
   if (mon.analyser) mon.localSound = mon.localSound * 0.6 + levelOf(mon.analyser, mon.buf) * 0.4;
+  if (document.hidden) { if (!(Date.now() - mon.remote.at < 1500)) evalAlerts(); return; }   // tela bloqueada: sem desenhar
   const s = currentSound(), m = currentMotion();
   $('soundFill').style.width = s.toFixed(1) + '%';
   $('soundFill').classList.toggle('hot', s > soundThr());
@@ -1158,6 +1213,7 @@ $('muteBtn').onclick = () => {
 $('settingsBtn').onclick = () => { updateNotifInfo(); updateZoneInfo(); $('settingsSheet').hidden = false; };
 $('sens').oninput = () => { store.set('sens', $('sens').value); drawThresholds(); };
 $('motionSens').oninput = () => { store.set('motionSens', $('motionSens').value); drawThresholds(); };
+$('lockAudio').onchange = () => { store.set('lockAudio', $('lockAudio').checked ? '1' : '0'); sendWant(); };
 $('soundOn').onchange = () => { store.set('alertsOn', $('soundOn').checked ? '1' : '0'); drawThresholds(); };
 $('motionOn').onchange = () => {
   store.set('motionOn', $('motionOn').checked ? '1' : '0'); drawThresholds();
