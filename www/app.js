@@ -101,6 +101,10 @@ function recadoDoDia() { const r = recadosTodos(); if (!r.length) return ''; if 
 const CAP = window.Capacitor;
 const NATIVO = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
 const plugin = n => NATIVO ? (CAP.Plugins[n] || CAP.registerPlugin(n)) : null;
+// Babá eletrônica (www/baba): guarda os dados com o prefixo baba:
+const babaGet = k => { try { return localStorage.getItem('baba:' + k) || ''; } catch { return ''; } };
+const babaPronta = () => !NATIVO || !!(CAP.isPluginAvailable && CAP.isPluginAvailable('BabaNative'));
+const fmtCodBaba = c => c.slice(0, 4) + '-' + c.slice(4);
 const LN = plugin('LocalNotifications');
 let NATIVO_BUILD = 0;
 const temSomAlarme = () => NATIVO_BUILD >= 14; // APK com res/raw/alarme.wav
@@ -482,9 +486,16 @@ const SUBS = {
     : [['semana', 'Semana a semana'], ['marcos', 'Momentos'], ['ninar', 'Ninar'], ['vacinas', 'Vacinas'], ['mamadas', 'Mamadas'], ['fraldas', 'Fraldas'], ['sono', 'Sono'], ['saude', 'Saúde'], ['cres', 'Peso'], ['testes', 'Testes']],
   mae: () => [['hoje', 'Hoje'], ['remedios', 'Remédios'], ['bruno', 'Chamar ' + esc(cfg.pai)], ['dicas', 'Cuidados'], ['alertas', 'Alertas']],
   parto: () => [['contr', 'Contrações'], ['chutes', 'Movimentos'], ['mala', 'Mala'], ['plano', 'Plano de parto'], ['quando', 'Quando ir'], ['contatos', 'Contatos']],
-  mais: () => [['docs', 'Documentos'], ['consultas', 'Consultas'], ['lembretes', 'Lembretes'], ['resumo', 'Resumo'], ['ajustes', 'Ajustes']],
+  mais: () => [['docs', 'Documentos'], ['consultas', 'Consultas'], ['lembretes', 'Lembretes'], ...(nascida() ? [['contatos', 'Contatos']] : []), ['resumo', 'Resumo'], ['ajustes', 'Ajustes']],
 };
-const TABS = ['inicio', 'maya', 'mae', 'parto', 'mais'];
+// Depois que a bebê nasce, a aba Parto vira a Babá eletrônica
+const TABS_ = () => ['inicio', 'maya', 'mae', nascida() ? 'baba' : 'parto', 'mais'];
+function navParto() {
+  const b = $('#nav button[data-tab=parto], #nav button[data-tab=baba]'); if (!b) return;
+  const t = nascida() ? 'baba' : 'parto'; if (b.dataset.tab === t && b.querySelector('i')) return;
+  b.dataset.tab = t; b.dataset.ic = t === 'baba' ? 'video' : 'hospital';
+  b.innerHTML = `<i>${ic(b.dataset.ic)}</i>${t === 'baba' ? 'Babá' : 'Parto'}`;
+}
 const abas = (tab, itens = SUBS[tab]()) => `<div class="abas">${itens.map(([k, n]) => `<button data-a="sub" data-tab="${tab}" data-sub="${k}" class="${V.sub[tab] === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 
 const SB = plugin('StatusBar');
@@ -509,8 +520,12 @@ function render() {
   $('#saudacao').textContent = `${saudacao()}, ${DEV.nome || cfg.mae}`;
   const g = gestacao();
   $('#subtitulo').textContent = nascida() ? `${cfg.bebe} ${idadeBebe().d === 0 ? 'nasceu hoje 🎉' : 'tem ' + idadeBebe().txt}` : g ? `${g.sem} semanas e ${g.dias} ${g.dias === 1 ? 'dia' : 'dias'}` : `Esperando a ${cfg.bebe}`;
+  if (nascida() && V.tab === 'parto') V.tab = 'baba';
+  if (!nascida() && V.tab === 'baba') V.tab = 'parto';
+  if (V.tab === 'mais' && !SUBS.mais().some(x => x[0] === V.sub.mais)) V.sub.mais = 'docs';
+  navParto();
   $$('#nav button').forEach(b => b.classList.toggle('ativo', b.dataset.tab === V.tab));
-  const fn = { inicio: vInicio, maya: vMaya, mae: vMae, parto: vParto, mais: vMais }[V.tab];
+  const fn = { inicio: vInicio, maya: vMaya, mae: vMae, parto: vParto, baba: vBaba, mais: vMais }[V.tab];
   const vw = $('#view'); vw.innerHTML = fn();
   if (ANIM) { vw.classList.remove('da-direita', 'da-esquerda'); void vw.offsetWidth; vw.classList.add(ANIM); ANIM = ''; }
   const on = $('.abas .on'); if (on) { const c = on.parentElement; c.scrollLeft = on.offsetLeft - c.clientWidth / 2 + on.clientWidth / 2; }
@@ -534,6 +549,7 @@ function vInicio() {
   if (S.ativo.contr) h += banner('timer', 'alerta', 'Contração em andamento', S.ativo.contr, 'data-a="ir" data-tab="parto" data-sub="contr"');
   if (S.ativo.mamada) { const a = S.ativo.mamada; h += `<button class="card linha entre" data-a="ir" data-tab="maya" data-sub="mamadas"><span class="linha"><i class="bolha b-rosa">${ic('milk')}</i><b>${a.desde ? 'Mamando · ' + ladoNome(a.lado) : 'Mamada pausada'}</b></span><b class="num" ${a.desde ? `data-desde="${a.desde}" data-base="${a.segE + a.segD}"` : ''}>${crono(a.segE + a.segD)}</b></button>`; }
   if (S.ativo.sono) h += banner('moon', 'lilas', esc(cfg.bebe) + ' dormindo', S.ativo.sono, 'data-a="ir" data-tab="maya" data-sub="sono"');
+  if (nascida() && babaGet('role')) h += `<button class="card linha entre" data-a="babaAbrir" data-modo="${babaGet('role') === 'camera' ? 'camera' : 'monitor'}"><span class="linha"><i class="bolha b-azul">${ic('video')}</i><b>${babaGet('role') === 'camera' ? 'Câmera da babá ligada' : 'Babá eletrônica ligada'}</b></span><small>abrir</small></button>`;
   if (S.ativo.chutes) h += banner('footprints', 'ouro', `Movimentos: ${S.ativo.chutes.n}/10`, S.ativo.chutes.ini, 'data-a="ir" data-tab="parto" data-sub="chutes"');
 
   if (!nascida()) {
@@ -1227,7 +1243,32 @@ function vContatos() {
 function vMais() {
   const sub = V.sub.mais;
   return abas('mais') +
-    ({ docs: vDocs, consultas: vConsultas, lembretes: vLembretes, resumo: vResumo, ajustes: vAjustes }[sub] || vDocs)();
+    ({ docs: vDocs, consultas: vConsultas, lembretes: vLembretes, contatos: vContatos, resumo: vResumo, ajustes: vAjustes }[sub] || vDocs)();
+}
+
+/* ---------------- Telas: Babá eletrônica ---------------- */
+function vBaba() {
+  const papel = babaGet('role'), cod = babaGet('monCode'), meuCod = babaGet('camCode');
+  let h = `<div class="card baba-capa"><div class="linha"><i class="bolha b-azul" style="flex:none">${ic('video')}</i><span><h3 style="margin:0">Babá eletrônica</h3><small>Um celular fica no quarto, apontado para o berço. O outro vira o monitor: vê, ouve, avisa quando ela chora ou se mexe e deixa você falar com ela.</small></span></div></div>`;
+  if (!babaPronta()) h += `<div class="card alerta"><h3>Falta instalar o APK novo</h3><p>A babá precisa da câmera e do microfone com a tela apagada, e isso só vem na versão nova do app instalada por cima desta. Os seus dados continuam.</p></div>`;
+  if (papel) h += `<button class="card linha entre" data-a="babaAbrir" data-modo="${papel === 'camera' ? 'camera' : 'monitor'}"><span class="linha"><i class="bolha b-verde">${ic('play')}</i><span><b>${papel === 'camera' ? 'Voltar para a câmera' : 'Continuar assistindo'}</b><br><small>${papel === 'camera' ? (meuCod.length === 8 ? 'Código ' + fmtCodBaba(meuCod) : '') : cod.length === 8 ? 'Câmera ' + fmtCodBaba(cod) : ''}</small></span></span></button>`;
+  h += `<div class="grade" style="margin-bottom:14px">
+    <button class="acao" data-a="babaAbrir" data-modo="monitor"><i class="bolha b-rosa">${ic('baby')}</i><span>Monitor<small>ver e ouvir a ${esc(cfg.bebe)}</small></span></button>
+    <button class="acao" data-a="babaAbrir" data-modo="camera"><i class="bolha b-ouro">${ic('camera')}</i><span>Câmera<small>fica no quarto</small></span></button>
+  </div>`;
+  if (cod.length === 8 && !papel) h += `<p class="mute" style="text-align:center;margin:6px 0 14px">Última câmera usada: <b>${fmtCodBaba(cod)}</b></p>`;
+  h += `<div class="card"><h3>Como usar</h3><ul class="lista-dicas">
+    <li>No celular que vai ficar no quarto, abra <b>Câmera</b> e deixe ele na tomada. Pode ser este app ou o app Babá Maya: o código funciona nos dois.</li>
+    <li>No outro celular, toque em <b>Monitor</b> e digite o código de 8 letras que aparece na câmera.</li>
+    <li>O monitor apita, vibra e manda notificação quando ouve choro ou vê movimento, mesmo com a tela apagada.</li>
+    <li>Segure <b>Falar</b> para a sua voz sair no quarto.</li>
+  </ul></div>
+  <div class="card"><h3>Cuidados</h3><ul class="lista-dicas">
+    <li>Deixe o celular e o fio a pelo menos 1 metro do berço, fora do alcance dela.</li>
+    <li>A babá ajuda, mas não substitui olhar a ${esc(cfg.bebe)} de perto. Nos primeiros meses, o melhor é ela dormir no quarto de vocês.</li>
+    <li>Quem tiver o código consegue assistir. Não mande o código para ninguém de fora de casa.</li>
+  </ul></div>`;
+  return h;
 }
 function vDocs() {
   return `<div class="card">${C.docs.map(([id, n, d]) => { const k = 'doc:' + id, f = S.chk[k]; return `<label class="check ${f ? 'feito' : ''}"><input type="checkbox" data-chk="${k}" ${f ? 'checked' : ''}><span><b class="t">${n}</b><br><small>${d}</small></span></label>`; }).join('')}</div>`;
@@ -1275,6 +1316,10 @@ function vAjustes() {
 /* ---------------- Ações ---------------- */
 const A = {
   ir: el => ir(el.dataset.tab, el.dataset.sub),
+  babaAbrir: el => {
+    if (!babaPronta()) return toast('Instale o APK novo para usar a babá');
+    location.href = 'baba/index.html?modo=' + (el.dataset.modo === 'camera' ? 'camera' : 'monitor');
+  },
   sub: el => { const L = SUBS[el.dataset.tab]().map(x => x[0]); ANIM = L.indexOf(el.dataset.sub) > L.indexOf(V.sub[el.dataset.tab]) ? 'da-direita' : 'da-esquerda'; V.sub[el.dataset.tab] = el.dataset.sub; render(); },
   ajustes: () => ir('mais', 'ajustes'),
   apagar: el => { if (!confirm('Apagar este registro?')) return; S[el.dataset.col] = S[el.dataset.col].filter(x => x.id !== el.dataset.id); salvar(); fecharModal(); render(); },
@@ -1640,7 +1685,7 @@ function deslizar(d) {
   const i = lista.indexOf(V.sub[V.tab]);
   if (lista.length && i + d >= 0 && i + d < lista.length) V.sub[V.tab] = lista[i + d];
   else {
-    const t = TABS.indexOf(V.tab) + d; if (t < 0 || t >= TABS.length) return;
+    const TABS = TABS_(); const t = TABS.indexOf(V.tab) + d; if (t < 0 || t >= TABS.length) return;
     V.tab = TABS[t]; const nl = SUBS[V.tab] ? SUBS[V.tab]().map(x => x[0]) : [];
     if (nl.length) V.sub[V.tab] = d > 0 ? nl[0] : nl[nl.length - 1];
   }
@@ -1680,6 +1725,13 @@ $('#btnTema').addEventListener('click', () => { cfg.tema = document.documentElem
 $$('#nav button').forEach(b => b.insertAdjacentHTML('afterbegin', `<i>${ic(b.dataset.ic)}</i>`));
 (() => { const im = new Image(); im.onload = () => { ILUS = im.src; render(); }; im.src = 'img/maya.jpg'; })();
 $('#luz').addEventListener('click', () => { $('#luz').hidden = true; });
+
+/* Voltando da babá eletrônica */
+(() => {
+  const q = new URLSearchParams(location.search).get('tab');
+  if (q && TABS_().includes(q)) { V.tab = q; history.replaceState(null, '', location.pathname); render(); }
+  if (NATIVO && !babaGet('role') && CAP.isPluginAvailable && CAP.isPluginAvailable('BabaNative')) CAP.nativePromise('BabaNative', 'stopService', {}).catch(() => {});
+})();
 
 /* Botão voltar do Android */
 const APP = plugin('App');

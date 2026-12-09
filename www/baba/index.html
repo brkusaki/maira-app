@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Babá da Maya</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root{
+    --bg:#0f1220; --card:#171b2e; --card2:#20253d; --text:#eef0f8; --muted:#9aa0bd;
+    --accent:#ffd678; --accent2:#ffc24d; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --line:#2b3150;
+    --motion:#7dd3fc;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+  button,select,input{font:inherit;color:inherit}
+  button{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;
+    transition:transform .08s, background .15s}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.45}
+  button.primary{background:var(--accent);color:#1b1607;border-color:transparent;font-weight:700}
+  select{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px}
+  a{color:var(--accent)}
+  .hint{color:var(--muted);font-size:.85rem;line-height:1.45;text-align:center;margin:0}
+  .pill{font-size:.78rem;padding:5px 10px;border-radius:999px;background:rgba(32,37,61,.85);border:1px solid var(--line);white-space:nowrap}
+  .pill.ok{color:var(--ok);border-color:#2f6b47}.pill.warn{color:var(--warn);border-color:#6b5a2f}.pill.bad{color:var(--bad);border-color:#6b2f2f}
+  .pill.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px;animation:live 2s infinite}
+  @keyframes live{50%{opacity:.35}}
+  .screen{display:none;min-height:100%}
+  .screen.active{display:flex;flex-direction:column}
+  [hidden]{display:none!important}
+
+  /* ---------- Início ---------- */
+  #home{justify-content:center;gap:14px;padding:28px 22px;max-width:460px;margin:0 auto}
+  .brand{text-align:center;margin-bottom:10px}
+  .brand img{width:88px;height:88px;border-radius:22px;box-shadow:0 10px 40px rgba(255,214,120,.15)}
+  .brand h1{margin:12px 0 4px;font-size:1.8rem;letter-spacing:-.01em}
+  .brand p{margin:0;color:var(--muted)}
+  .big{display:flex;align-items:center;gap:16px;text-align:left;padding:18px;border-radius:20px;background:var(--card);width:100%}
+  .big .ico{font-size:2rem;width:44px;text-align:center}
+  .big b{display:block;font-size:1.12rem}
+  .big small{color:var(--muted)}
+  .big.resume{background:linear-gradient(135deg,#2a2a1c,#1d2035);border-color:#5d5130}
+  .big.resume b{color:var(--accent)}
+  .voltar-app{align-self:flex-start;background:transparent;border-color:transparent;color:var(--muted);padding:8px 4px;margin-top:max(0px,env(safe-area-inset-top))}
+  .apk{display:block;text-align:center;padding:12px;border:1px dashed var(--line);border-radius:14px;text-decoration:none}
+  .ver{color:#4a5072;font-size:.75rem;text-align:center;margin:6px 0 0}
+
+  /* ---------- Barra ---------- */
+  .bar{display:flex;align-items:center;gap:10px;padding:12px 14px;padding-top:max(12px,env(safe-area-inset-top))}
+  .bar h2{flex:1;margin:0;font-size:1.15rem}
+  .icon-btn{padding:8px 12px;border-radius:12px}
+
+  /* ---------- Câmera ---------- */
+  .cam-body{display:flex;flex-direction:column;gap:12px;padding:0 14px 22px;max-width:560px;width:100%;margin:0 auto}
+  .preview-wrap{display:flex;justify-content:center}
+  .preview{position:relative;background:#000;border-radius:18px;overflow:hidden;width:100%;aspect-ratio:16/9}
+  .preview video{width:100%;height:100%;object-fit:fill;display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+  .pair{display:flex;gap:14px;align-items:center}
+  .pair>div:last-child{min-width:0}
+  .qr{width:124px;height:124px;flex:none;background:#fff;border-radius:12px;padding:6px;display:flex;align-items:center;justify-content:center}
+  .qr:empty{display:none}
+  .qr img{width:100%;height:100%;image-rendering:pixelated}
+  .code{font-size:clamp(1.3rem,6.5vw,1.9rem);white-space:nowrap;font-weight:800;letter-spacing:.1em;font-variant-numeric:tabular-nums;margin:2px 0 6px;color:var(--accent)}
+  .pair small{color:var(--muted)}
+  .row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+  .check{display:flex;align-items:center;gap:10px;font-size:.92rem}
+  .check input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+
+  /* ---------- Medidores ---------- */
+  .meters{display:flex;flex-direction:column;gap:7px}
+  .meterline{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--muted)}
+  .meterline .lbl{width:22px;text-align:center;font-size:.95rem}
+  .meterline .val{width:68px;text-align:right;font-variant-numeric:tabular-nums}
+  .meter{position:relative;flex:1;height:8px;background:rgba(255,255,255,.13);border-radius:99px;overflow:hidden}
+  .meter .fill{height:100%;width:0;background:var(--ok);border-radius:99px;transition:width .15s linear}
+  .meter .fill.motion{background:var(--motion)}
+  .meter .fill.hot{background:var(--bad)}
+  .meter .thr{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;opacity:.85}
+  .meterline.off{opacity:.4}
+
+  /* ---------- Área do berço ---------- */
+  .zone{position:absolute;border:2px dashed rgba(125,211,252,.75);border-radius:6px;pointer-events:none;
+    box-shadow:0 0 0 9999px rgba(0,0,0,.25)}
+  .zone.draft{border-style:solid;border-color:var(--accent);box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+  .zone .tag{position:absolute;left:4px;top:4px;font-size:.7rem;background:rgba(15,18,32,.8);padding:2px 6px;border-radius:6px;color:var(--motion)}
+
+  /* ---------- Monitor: conectar ---------- */
+  .connect{max-width:420px;width:calc(100% - 28px);margin:0 auto;display:flex;flex-direction:column;gap:12px;padding-top:8vh}
+  .connect label{color:var(--muted);font-size:.9rem}
+  #codeInput{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:1.6rem;
+    text-align:center;letter-spacing:.15em;text-transform:uppercase;font-weight:700}
+
+  /* ---------- Monitor: vídeo ---------- */
+  #viewer{position:fixed;inset:0;background:#000;overflow:hidden;user-select:none;-webkit-user-select:none}
+  #stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+  #remoteVideo{width:100%;height:100%;object-fit:fill;display:block;background:#000}
+  #zoneLayer{position:absolute;inset:0;cursor:crosshair;touch-action:none;z-index:7}
+  .center-msg{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);text-align:center;
+    background:rgba(15,18,32,.88);padding:16px 20px;border-radius:16px;max-width:82%;line-height:1.4;z-index:3}
+  .spinner{width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;margin:0 auto 10px;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #unmuteBtn{position:absolute;left:50%;top:60%;transform:translateX(-50%);z-index:4}
+  .top{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:12px;z-index:6;
+    padding-top:max(12px,env(safe-area-inset-top));background:linear-gradient(rgba(0,0,0,.65),transparent)}
+  .top .spacer{flex:1}
+  .top button{background:rgba(24,28,48,.8);padding:9px 12px}
+  #clock{font-variant-numeric:tabular-nums;font-weight:600;opacity:.85;font-size:.95rem}
+  .bottom{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:30px 12px 12px;padding-bottom:max(14px,env(safe-area-inset-bottom));
+    background:linear-gradient(transparent,rgba(0,0,0,.8))}
+  .dock{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+  .controls{display:flex;gap:10px}
+  .controls button{background:rgba(24,28,48,.88);position:relative}
+  .ptt{flex:1;font-weight:700;touch-action:none}
+  .ptt.on{background:var(--bad)!important;border-color:var(--bad)}
+  .badge{position:absolute;top:-6px;right:-6px;background:var(--bad);color:#fff;font-size:.7rem;font-weight:700;
+    min-width:20px;height:20px;border-radius:10px;display:flex;align-items:center;justify-content:center;padding:0 5px}
+  #alertFlash{position:absolute;left:50%;top:26%;transform:translateX(-50%);width:min(92%,460px);z-index:8;text-align:center;
+    padding:20px;border-radius:20px;box-shadow:0 10px 50px rgba(0,0,0,.5)}
+  #alertFlash .t{font-size:1.35rem;font-weight:800;margin-bottom:12px;animation:pulse 1s infinite}
+  #alertFlash.cry{background:rgba(220,70,70,.95)}
+  #alertFlash.motion{background:rgba(30,120,170,.95)}
+  #alertFlash.lost{background:rgba(251,191,36,.95);color:#1b1607}
+  #alertFlash button{background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.3);min-width:120px}
+  @keyframes pulse{50%{opacity:.6}}
+  #zoneBar{position:absolute;left:0;right:0;bottom:0;z-index:9;padding:14px;padding-bottom:max(16px,env(safe-area-inset-bottom));
+    background:rgba(15,18,32,.95);border-top:1px solid var(--line)}
+  #zoneBar .dock{gap:12px}
+  #zoneBar p{margin:0;text-align:center}
+
+  /* ---------- Painel (ajustes / histórico) ---------- */
+  .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+  .sheet-card{width:min(100%,560px);max-height:86vh;overflow:auto;background:var(--card);border:1px solid var(--line);
+    border-radius:22px 22px 0 0;padding:6px 16px 22px;padding-bottom:max(22px,env(safe-area-inset-bottom));animation:up .2s ease-out}
+  @keyframes up{from{transform:translateY(40px);opacity:0}}
+  @media (min-width:700px){.sheet{align-items:center}.sheet-card{border-radius:22px}}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--card);padding:10px 0;z-index:1}
+  .sheet-head h3{margin:0;font-size:1.1rem}
+  .group{border-top:1px solid var(--line);padding:14px 0;display:flex;flex-direction:column;gap:12px}
+  .group h4{margin:0;font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  .slider{display:flex;flex-direction:column;gap:6px;font-size:.85rem;color:var(--muted)}
+  .slider .ends{display:flex;justify-content:space-between;font-size:.72rem}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .sub{color:var(--muted);font-size:.8rem;margin:-4px 0 0}
+  .events{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .events li{display:flex;gap:12px;align-items:center;background:var(--card2);border-radius:12px;padding:10px 12px}
+  .events time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.85rem;width:64px;flex:none}
+  .events .i{font-size:1.15rem}
+  .empty{color:var(--muted);text-align:center;padding:24px 0}
+
+  /* ---------- Tela apagada ---------- */
+  #blackoutLayer{position:fixed;inset:0;background:#000;z-index:50;display:flex;align-items:flex-end;justify-content:center;
+    padding-bottom:40px;color:#262626;font-size:.85rem;touch-action:manipulation;user-select:none}
+  #toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);
+    padding:10px 16px;border-radius:12px;z-index:60;max-width:90%;text-align:center;box-shadow:0 6px 30px rgba(0,0,0,.4)}
+</style>
+</head>
+<body>
+
+<!-- ===================== INÍCIO ===================== -->
+<section id="home" class="screen active">
+  <button class="voltar-app" id="backApp">← Voltar para o app</button>
+  <div class="brand">
+    <img src="icons/icon-192.png" alt="">
+    <h1>Babá da Maya</h1>
+    <p>O que este aparelho vai ser?</p>
+  </div>
+  <button class="big resume" id="resumeBtn" hidden><span class="ico">▶️</span>
+    <span><b>Continuar assistindo</b><small id="resumeCode"></small></span></button>
+  <button class="big" id="goCamera"><span class="ico">📷</span>
+    <span><b>Câmera</b><small>Fica no quarto, apontada pro berço</small></span></button>
+  <button class="big" id="goMonitor"><span class="ico">👀</span>
+    <span><b>Monitor</b><small>Pra ver e ouvir de qualquer cômodo</small></span></button>
+  <p class="hint">O outro celular pode usar este app ou o app Babá Maya: o código é o mesmo.<br>A internet só serve pra um aparelho achar o outro. O vídeo vai direto entre eles, criptografado.</p>
+  <p class="ver" id="ver"></p>
+</section>
+
+<!-- ===================== CÂMERA ===================== -->
+<section id="camera" class="screen">
+  <header class="bar">
+    <button class="icon-btn" data-home aria-label="Voltar">←</button>
+    <h2>Câmera</h2>
+    <span id="camStatus" class="pill">Iniciando…</span>
+  </header>
+  <div class="cam-body">
+    <div class="preview-wrap"><div class="preview" id="preview">
+      <video id="localVideo" autoplay playsinline muted></video>
+      <div id="camZone" class="zone" hidden><span class="tag">área do berço</span></div>
+    </div></div>
+    <div class="card meters">
+      <div class="meterline"><span class="lbl">🔊</span><div class="meter"><div class="fill" id="camSound"></div></div><span class="val" id="camSoundVal">—</span></div>
+      <div class="meterline"><span class="lbl">👶</span><div class="meter"><div class="fill motion" id="camMotion"></div></div><span class="val" id="camMotionVal">—</span></div>
+    </div>
+    <div class="card pair">
+      <div class="qr" id="qr"></div>
+      <div>
+        <small>Código pra conectar o monitor</small>
+        <div class="code" id="codeText">----</div>
+        <small id="viewers">Nenhum monitor conectado</small>
+      </div>
+    </div>
+    <button id="camBlackout" class="primary">🌙 Apagar tela (continua transmitindo)</button>
+    <label class="check"><input type="checkbox" id="autoDark" checked> Apagar sozinha 1 minuto depois de conectar</label>
+    <div class="row">
+      <button id="switchCam">🔄 Trocar câmera</button>
+      <select id="quality" aria-label="Qualidade">
+        <option value="low">Leve</option>
+        <option value="mid" selected>HD</option>
+        <option value="high">Full HD</option>
+      </select>
+    </div>
+    <button id="newCode">🔑 Gerar código novo</button>
+    <p class="hint" id="camHint">Deixe o aparelho na tomada, com esta tela aberta, a pelo menos 1 metro do berço.</p>
+  </div>
+</section>
+
+<!-- ===================== MONITOR ===================== -->
+<section id="monitor" class="screen">
+  <header class="bar">
+    <button class="icon-btn" data-home aria-label="Voltar">←</button>
+    <h2>Monitor</h2>
+  </header>
+  <div class="connect">
+    <label for="codeInput">Digite o código que aparece na câmera</label>
+    <input id="codeInput" placeholder="ABCD-EFGH" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+    <button id="connectBtn" class="primary">Conectar</button>
+    <p class="hint">No celular, dá pra apontar a câmera do aparelho pro QR code da tela da câmera.</p>
+  </div>
+</section>
+
+<div id="viewer" hidden>
+  <div id="stage">
+    <video id="remoteVideo" autoplay playsinline></video>
+    <div id="zoneBox" class="zone" hidden><span class="tag">área do berço</span></div>
+    <div id="zoneDraft" class="zone draft" hidden></div>
+  </div>
+  <div id="zoneLayer" hidden></div>
+  <div id="overlayStatus" class="center-msg"><div class="spinner"></div><span id="overlayText">Conectando…</span></div>
+  <button id="unmuteBtn" class="primary" hidden>🔊 Toque pra ativar o som</button>
+  <div class="top">
+    <button data-home aria-label="Sair">←</button>
+    <span id="monStatus" class="pill">…</span>
+    <span id="camBattery" class="pill" hidden></span>
+    <span class="spacer"></span>
+    <span id="clock"></span>
+    <span class="spacer"></span>
+    <button id="rotBtn" title="Girar imagem" aria-label="Girar imagem">↻</button>
+    <button id="fsBtn" title="Tela cheia" aria-label="Tela cheia">⛶</button>
+  </div>
+  <div id="alertFlash" hidden><div class="t" id="alertText"></div><button id="alertOk">OK</button></div>
+  <div class="bottom" id="bottomBar"><div class="dock">
+    <div class="meters">
+      <div class="meterline" id="soundLine"><span class="lbl" title="Som do quarto">🔊</span><div class="meter"><div class="fill" id="soundFill"></div><div class="thr" id="soundThr"></div></div></div>
+      <div class="meterline" id="motionLine"><span class="lbl" title="Movimento no berço">👶</span><div class="meter"><div class="fill motion" id="motionFill"></div><div class="thr" id="motionThr"></div></div></div>
+    </div>
+    <div class="controls">
+      <button id="muteBtn" title="Som" aria-label="Ligar/desligar som">🔊</button>
+      <button id="pttBtn" class="ptt">🎙️ Segure pra falar</button>
+      <button id="historyBtn" title="Histórico" aria-label="Histórico">📋<span class="badge" id="histBadge" hidden>0</span></button>
+      <button id="settingsBtn" title="Ajustes" aria-label="Ajustes">⚙️</button>
+    </div>
+  </div></div>
+  <div id="zoneBar" hidden><div class="dock">
+    <p>Arraste o dedo sobre o berço. Só o que acontecer dentro dessa área conta como movimento.</p>
+    <div class="row">
+      <button id="zoneAll">Imagem toda</button>
+      <button id="zoneCancel">Cancelar</button>
+      <button id="zoneSave" class="primary" disabled>Salvar</button>
+    </div>
+  </div></div>
+</div>
+
+<!-- Ajustes -->
+<div class="sheet" id="settingsSheet" hidden><div class="sheet-card">
+  <div class="sheet-head"><h3>Ajustes</h3><button class="icon-btn" data-close>✕</button></div>
+  <div class="group">
+    <h4>Alerta de choro</h4>
+    <label class="check"><input type="checkbox" id="soundOn" checked> Avisar quando tiver barulho no quarto</label>
+    <div class="slider">Sensibilidade<input type="range" id="sens" min="5" max="90" value="45"><div class="ends"><span>só choro alto</span><span>qualquer barulho</span></div></div>
+  </div>
+  <div class="group">
+    <h4>Alerta de movimento</h4>
+    <label class="check"><input type="checkbox" id="motionOn" checked> Avisar quando ela se mexer</label>
+    <div class="slider">Sensibilidade<input type="range" id="motionSens" min="5" max="95" value="55"><div class="ends"><span>só movimento grande</span><span>qualquer mexida</span></div></div>
+    <button id="zoneBtn">📐 Marcar a área do berço</button>
+    <p class="sub" id="zoneInfo">Usando a imagem toda. Marcar só o berço evita alarme falso com sombras e gente passando.</p>
+  </div>
+  <div class="group">
+    <h4>Imagem</h4>
+    <div class="slider">Clarear (pra noite)<input type="range" id="bright" min="100" max="300" value="100"></div>
+    <button id="rotBtn2">↻ Girar imagem</button>
+  </div>
+  <div class="group">
+    <h4>Tela</h4>
+    <button id="monBlackout">🌙 Apagar tela (continua ouvindo e alertando)</button>
+    <button id="notifBtn">🔔 Ativar notificações</button>
+    <p class="sub" id="notifInfo"></p>
+  </div>
+  <div class="group">
+    <h4>Conexão</h4>
+    <p class="sub" id="connInfo"></p>
+    <button id="changeCam">Trocar de câmera</button>
+  </div>
+</div></div>
+
+<!-- Histórico -->
+<div class="sheet" id="historySheet" hidden><div class="sheet-card">
+  <div class="sheet-head"><h3>Histórico (últimas 24h)</h3><button class="icon-btn" data-close>✕</button></div>
+  <ul class="events" id="eventList"></ul>
+  <div class="row" style="margin-top:14px"><button id="clearHist">Limpar histórico</button></div>
+</div></div>
+
+<div id="blackoutLayer" hidden><span id="blackoutText">Toque 2x pra voltar</span></div>
+<div id="toast" hidden></div>
+
+<script src="lib/peerjs.min.js"></script>
+<script src="lib/qrcode.js"></script>
+<script>
+'use strict';
+/* =========================================================
+   Babá Maya — câmera e monitor via WebRTC (PeerJS)
+   ========================================================= */
+const APP_VERSION = '1.1 (no app da Maíra)';
+const PUBLIC_URL = 'https://brkusaki.github.io/baba-maya/';
+const APK_URL = 'https://github.com/brkusaki/baba-maya/releases/latest/download/baba-maya.apk';
+const PREFIX = 'baba-maya-v1-';                       // prefixo dos IDs no servidor de sinalização
+const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';  // sem 0/O, 1/I/L pra não confundir
+const PeerCtor = (window.peerjs && window.peerjs.Peer) || window.Peer;
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+
+/* ---------- App Android (Capacitor) ---------- */
+const isApp = !!(window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform());
+function native(method, opts) {
+  if (!isApp) return Promise.resolve(null);
+  try { return Capacitor.nativePromise('BabaNative', method, opts || {}).catch(e => { console.warn('native', method, e); return null; }); }
+  catch (e) { return Promise.resolve(null); }
+}
+
+const store = {
+  // dentro do app da Maíra: chaves com prefixo pra não misturar com os dados do app
+  get(k, d) { try { const v = localStorage.getItem('baba:' + k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('baba:' + k, v); } catch (e) {} },
+  json(k, d) { try { return JSON.parse(this.get(k, '')) || d; } catch (e) { return d; } }
+};
+
+// Servidor de sinalização: padrão é o PeerJS Cloud (grátis). Pra usar um próprio: ?server=host:porta
+function peerOptions() {
+  if (params.get('server') !== null) store.set('peerServer', params.get('server'));
+  const srv = store.get('peerServer', '');
+  const opts = { debug: 1 };
+  if (srv) {
+    const [host, port] = srv.split(':');
+    const secure = location.protocol === 'https:';
+    Object.assign(opts, { host, port: Number(port) || (secure ? 443 : 80), path: '/', secure });
+  }
+  return opts;
+}
+
+function genCode() {
+  const a = new Uint32Array(8); crypto.getRandomValues(a);
+  return Array.from(a, n => ALPHABET[n % ALPHABET.length]).join('');
+}
+const fmtCode = c => c.slice(0, 4) + '-' + c.slice(4);
+const normCode = s => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const hhmm = (t, sec) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: sec ? '2-digit' : undefined });
+
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
+function setPill(el, text, cls) { el.textContent = text; el.className = 'pill' + (cls ? ' ' + cls : ''); }
+let toastT;
+function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms || 3500); }
+
+/* ---------- Tela sempre ligada ---------- */
+let wantWake = false;
+async function keepAwake() {
+  wantWake = true;
+  native('keepScreenOn', { on: true });
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); }
+  catch (e) { console.warn('wakeLock', e.name); }
+}
+document.addEventListener('visibilitychange', () => { if (wantWake && document.visibilityState === 'visible') keepAwake(); });
+
+/* ---------- Áudio ---------- */
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; audioCtx = new AC(); }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+function beep(times, freq) {
+  const ctx = getAudioCtx(), t0 = ctx.currentTime + 0.02;
+  for (let i = 0; i < times; i++) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + i * 0.35;
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.3);
+  }
+}
+// Nível de som (0–100) a partir de um AnalyserNode
+function levelOf(analyser, buf) {
+  analyser.getFloatTimeDomainData(buf);
+  let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  const db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-8);  // dBFS
+  return clamp((db + 70) / 60 * 100, 0, 100);                      // -70..-10 dB → 0..100
+}
+// Navegadores só liberam som depois de um toque
+let lastActivity = Date.now();
+document.addEventListener('pointerdown', () => {
+  lastActivity = Date.now();
+  if (audioCtx) getAudioCtx();
+  document.querySelectorAll('audio').forEach(a => a.play().catch(() => {}));
+}, { capture: true });
+
+/* ---------- Tela apagada (preto total) ---------- */
+let lastTap = 0;
+function blackout(on, text) {
+  $('blackoutLayer').hidden = !on;
+  if (text) $('blackoutText').textContent = text;
+  native('setBrightness', { value: on ? 0 : -1 });
+  if (!on) lastActivity = Date.now();
+}
+$('blackoutLayer').addEventListener('pointerup', () => {
+  const now = Date.now(); if (now - lastTap < 450) blackout(false); lastTap = now;
+});
+
+/* ---------- Área do berço (coordenadas 0–1) ---------- */
+function validZone(z) {
+  if (!z || typeof z !== 'object') return null;
+  const x = +z.x, y = +z.y, w = +z.w, h = +z.h;
+  if (![x, y, w, h].every(Number.isFinite) || w < 0.05 || h < 0.05) return null;
+  return { x: clamp(x, 0, 0.95), y: clamp(y, 0, 0.95), w: clamp(w, 0.05, 1 - clamp(x, 0, 0.95)), h: clamp(h, 0.05, 1 - clamp(y, 0, 0.95)) };
+}
+function drawZone(el, z) {
+  if (!z) { el.hidden = true; return; }
+  el.hidden = false;
+  Object.assign(el.style, { left: z.x * 100 + '%', top: z.y * 100 + '%', width: z.w * 100 + '%', height: z.h * 100 + '%' });
+}
+
+/* =========================================================
+   MODO CÂMERA
+   ========================================================= */
+const QUALITIES = { low: [640, 360], mid: [1280, 720], high: [1920, 1080] };
+const cam = {
+  peer: null, stream: null, code: '', facing: 'environment', monitors: new Map(), retryT: null, battery: null,
+  zone: null, analyser: null, abuf: null, srcNode: null, sound: null, autoDarkDone: false, firstConnectAt: 0
+};
+const md = { cv: document.createElement('canvas'), ctx: null, prev: null, level: 0, lightAt: 0 };
+
+async function startCamera() {
+  show('camera');
+  store.set('role', 'camera');
+  cam.code = store.get('camCode', '');
+  if (!/^[A-Z0-9]{8}$/.test(cam.code)) { cam.code = genCode(); store.set('camCode', cam.code); }
+  cam.facing = store.get('camFacing', 'environment');
+  cam.zone = validZone(store.json('camZone', null));
+  $('quality').value = store.get('camQuality', 'mid');
+  $('autoDark').checked = store.get('autoDark', '1') === '1';
+  renderPairing();
+  drawZone($('camZone'), cam.zone);
+  try { getAudioCtx(); } catch (e) {}
+  try { await openMedia(); }
+  catch (e) {
+    console.error(e);
+    setPill($('camStatus'), 'Sem câmera', 'bad');
+    toast(location.protocol === 'http:' && location.hostname !== 'localhost'
+      ? 'A câmera só funciona em endereço https://'
+      : 'Não consegui acessar a câmera/microfone. Verifique a permissão.', 6000);
+    return;
+  }
+  keepAwake();
+  native('requestNotifications').then(() => native('startService', { mode: 'camera', text: 'Código ' + fmtCode(cam.code) }));
+  startBattery();
+  connectCamPeer();
+  setInterval(camTick, 3000);
+  setInterval(camLevels, 300);
+  window.addEventListener('resize', sizePreview);
+}
+
+async function openMedia() {
+  const [w, h] = QUALITIES[$('quality').value] || QUALITIES.mid;
+  const audio = { echoCancellation: true, noiseSuppression: false, autoGainControl: true };
+  if (cam.stream) cam.stream.getTracks().forEach(t => t.stop()); // alguns celulares não abrem 2 câmeras juntas
+  let s;
+  try {
+    s = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: cam.facing }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 24, max: 30 } },
+      audio });
+  } catch (e) {
+    s = await navigator.mediaDevices.getUserMedia({ video: true, audio });
+  }
+  cam.stream = s;
+  const v = $('localVideo');
+  v.srcObject = s;
+  v.onloadedmetadata = v.onresize = sizePreview;
+  md.prev = null;
+  // nível de som do quarto (pra mandar pro monitor)
+  try {
+    const ctx = getAudioCtx();
+    if (cam.srcNode) cam.srcNode.disconnect();
+    cam.analyser = ctx.createAnalyser(); cam.analyser.fftSize = 2048;
+    cam.abuf = new Float32Array(cam.analyser.fftSize);
+    if (s.getAudioTracks().length) { cam.srcNode = ctx.createMediaStreamSource(s); cam.srcNode.connect(cam.analyser); }
+  } catch (e) { console.warn('analyser', e); }
+  // troca as trilhas nas chamadas já abertas, sem derrubar ninguém
+  for (const m of cam.monitors.values()) {
+    const pc = m.call && m.call.peerConnection; if (!pc) continue;
+    for (const sender of pc.getSenders()) {
+      const kind = sender.track ? sender.track.kind : null; if (!kind) continue;
+      const nt = s.getTracks().find(t => t.kind === kind);
+      if (nt) await sender.replaceTrack(nt).catch(err => console.warn(err));
+    }
+  }
+}
+
+function sizePreview() {
+  const v = $('localVideo'), p = $('preview');
+  if (!v.videoWidth) return;
+  const ar = v.videoWidth / v.videoHeight;
+  const maxW = p.parentElement.clientWidth, maxH = window.innerHeight * 0.42;
+  const w = Math.min(maxW, maxH * ar);
+  p.style.width = w + 'px'; p.style.aspectRatio = v.videoWidth + '/' + v.videoHeight;
+}
+
+function renderPairing() {
+  $('codeText').textContent = fmtCode(cam.code);
+  $('qr').innerHTML = '';
+  const base = isApp ? PUBLIC_URL : (location.protocol.startsWith('http') ? location.origin + location.pathname : '');
+  if (!base) return;
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(base + '?c=' + cam.code);
+    qr.make();
+    $('qr').innerHTML = '<img alt="QR code" src="' + qr.createDataURL(6, 2) + '">';
+  } catch (e) { console.warn(e); }
+}
+
+/* ---- Detecção de movimento: compara quadros pequenos (64 px) dentro da área do berço ---- */
+function motionSample() {
+  const v = $('localVideo');
+  if (!v.videoWidth || v.readyState < 2) return;
+  const W = 64, H = clamp(Math.round(64 * v.videoHeight / v.videoWidth), 16, 128);
+  if (md.cv.width !== W || md.cv.height !== H || !md.ctx) {
+    md.cv.width = W; md.cv.height = H;
+    md.ctx = md.cv.getContext('2d', { willReadFrequently: true }); md.prev = null;
+  }
+  md.ctx.drawImage(v, 0, 0, W, H);
+  const px = md.ctx.getImageData(0, 0, W, H).data;
+  const cur = new Float32Array(W * H);
+  for (let i = 0, j = 0; i < cur.length; i++, j += 4) cur[i] = px[j] * 0.299 + px[j + 1] * 0.587 + px[j + 2] * 0.114;
+  const prev = md.prev; md.prev = cur;
+  if (!prev) return;
+  const z = cam.zone || { x: 0, y: 0, w: 1, h: 1 };
+  const x0 = Math.floor(z.x * W), x1 = Math.min(W, Math.ceil((z.x + z.w) * W));
+  const y0 = Math.floor(z.y * H), y1 = Math.min(H, Math.ceil((z.y + z.h) * H));
+  let shift = 0, n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * W + x; shift += cur[i] - prev[i]; n++; }
+  if (!n) return;
+  shift /= n;                                     // descarta mudança geral de brilho (exposição automática)
+  let changed = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = y * W + x; if (Math.abs(cur[i] - prev[i] - shift) > 18) changed++;
+  }
+  const frac = changed / n;
+  let lvl;
+  if (frac > 0.6) { lvl = 0; md.lightAt = Date.now(); }   // luz acendeu/apagou: não é movimento
+  else lvl = Math.min(100, Math.sqrt(frac) * 250);       // 1% da área → 25, 4% → 50, 16% → 100
+  md.level = md.level * 0.5 + lvl * 0.5;
+}
+
+function camLevels() {
+  motionSample();
+  let s = null;
+  if (cam.analyser && audioCtx && audioCtx.state === 'running') {
+    cam.sound = (cam.sound == null ? 0 : cam.sound * 0.5) + levelOf(cam.analyser, cam.abuf) * (cam.sound == null ? 1 : 0.5);
+    s = Math.round(cam.sound);
+  }
+  const m = Math.round(md.level);
+  $('camSound').style.width = (s || 0) + '%'; $('camSoundVal').textContent = s == null ? 'toque na tela' : s + '%';
+  $('camMotion').style.width = m + '%'; $('camMotionVal').textContent = m + '%';
+  const light = Date.now() - md.lightAt < 3000;
+  for (const mo of cam.monitors.values()) {
+    if (mo.conn.open) { try { mo.conn.send({ type: 'lv', s, m, light }); } catch (e) {} }
+  }
+  // apaga a tela sozinha depois de 1 min com monitor conectado e sem ninguém mexendo
+  if ($('autoDark').checked && cam.monitors.size && $('blackoutLayer').hidden && !cam.autoDarkDone &&
+      Date.now() - cam.firstConnectAt > 60000 && Date.now() - lastActivity > 60000) {
+    cam.autoDarkDone = true;
+    blackout(true);
+  }
+}
+
+function connectCamPeer() {
+  clearTimeout(cam.retryT);
+  if (cam.peer) { try { cam.peer.destroy(); } catch (e) {} }
+  setPill($('camStatus'), 'Conectando…', 'warn');
+  const peer = new PeerCtor(PREFIX + cam.code, peerOptions());
+  cam.peer = peer;
+  peer.on('open', () => updateViewers());
+  peer.on('connection', conn => onMonitorConn(conn));
+  peer.on('disconnected', () => {
+    if (cam.peer !== peer || peer.destroyed) return;
+    setPill($('camStatus'), 'Reconectando…', 'warn');
+    cam.retryT = setTimeout(camRecover, 2000);
+  });
+  peer.on('error', err => {
+    console.warn('câmera/peer', err.type, err);
+    if (cam.peer !== peer) return;
+    if (err.type === 'browser-incompatible') { setPill($('camStatus'), 'Navegador sem suporte', 'bad'); return; }
+    if (err.type === 'unavailable-id') setPill($('camStatus'), 'Código ainda em uso, tentando…', 'warn');
+    else setPill($('camStatus'), 'Sem internet, tentando…', 'warn');
+    clearTimeout(cam.retryT); cam.retryT = setTimeout(camRecover, 4000);
+  });
+}
+function camRecover() {
+  const p = cam.peer;
+  if (p && !p.destroyed && p.disconnected) { try { p.reconnect(); return; } catch (e) {} }
+  if (p && !p.destroyed && p.open) return;
+  connectCamPeer();
+}
+
+function onMonitorConn(conn) {
+  conn.on('open', () => {
+    if (cam.monitors.has(conn.peer)) dropMonitor(conn.peer);
+    const m = { conn, call: null, lastSeen: Date.now(), audioEl: null };
+    cam.monitors.set(conn.peer, m);
+    if (!cam.firstConnectAt) cam.firstConnectAt = Date.now();
+    updateViewers();
+    callMonitor(conn.peer);
+    sendPing(m);
+  });
+  conn.on('data', d => {
+    const m = cam.monitors.get(conn.peer); if (!m || m.conn !== conn || !d) return;
+    m.lastSeen = Date.now();
+    if (d.type === 'media-restart') callMonitor(conn.peer);
+    if (d.type === 'zone') {
+      cam.zone = validZone(d.zone);
+      store.set('camZone', JSON.stringify(cam.zone));
+      md.prev = null; md.level = 0;
+      drawZone($('camZone'), cam.zone);
+      for (const mo of cam.monitors.values()) sendPing(mo);
+    }
+  });
+  conn.on('close', () => { const m = cam.monitors.get(conn.peer); if (m && m.conn === conn) dropMonitor(conn.peer); });
+  conn.on('error', e => console.warn('conn', e));
+}
+
+function callMonitor(id) {
+  const m = cam.monitors.get(id); if (!m || !cam.stream || !cam.peer) return;
+  if (m.call) { const old = m.call; m.call = null; try { old.close(); } catch (e) {} }
+  const call = cam.peer.call(id, cam.stream);
+  if (!call) return;
+  m.call = call;
+  call.on('stream', remote => {           // voz do monitor ("segure pra falar")
+    if (!m.audioEl) { m.audioEl = document.createElement('audio'); m.audioEl.autoplay = true; document.body.appendChild(m.audioEl); }
+    if (m.audioEl.srcObject !== remote) { m.audioEl.srcObject = remote; m.audioEl.play().catch(() => {}); }
+  });
+  call.on('close', () => { if (m.call === call) m.call = null; });
+  call.on('error', e => console.warn('call', e));
+}
+
+function dropMonitor(id) {
+  const m = cam.monitors.get(id); if (!m) return;
+  cam.monitors.delete(id);
+  try { m.call && m.call.close(); } catch (e) {}
+  try { m.conn.close(); } catch (e) {}
+  if (m.audioEl) { m.audioEl.srcObject = null; m.audioEl.remove(); }
+  updateViewers();
+}
+
+function updateViewers() {
+  const n = cam.monitors.size;
+  $('viewers').textContent = n === 0 ? 'Nenhum monitor conectado' : n === 1 ? '1 monitor assistindo' : n + ' monitores assistindo';
+  $('blackoutText').textContent = (n ? '● transmitindo' : '○ esperando o monitor') + ' · toque 2x pra voltar';
+  if (cam.peer && cam.peer.open) setPill($('camStatus'), n ? 'Transmitindo' : 'Pronta', n ? 'ok' : '');
+  native('startService', { mode: 'camera', text: n ? (n === 1 ? '1 monitor assistindo' : n + ' monitores assistindo') : 'Código ' + fmtCode(cam.code) });
+}
+
+function sendPing(m) {
+  if (m.conn.open) { try { m.conn.send({ type: 'ping', v: 2, battery: cam.battery, zone: cam.zone }); } catch (e) {} }
+}
+function camTick() {
+  const now = Date.now();
+  for (const [id, m] of cam.monitors) {
+    if (now - m.lastSeen > 15000) { dropMonitor(id); continue; }
+    sendPing(m);
+    if (!m.call && m.conn.open) callMonitor(id);
+  }
+}
+async function startBattery() {
+  try {
+    const b = await navigator.getBattery();
+    const upd = () => {
+      cam.battery = { level: Math.round(b.level * 100), charging: b.charging };
+      $('camHint').textContent = (b.charging ? '⚡ Carregando. ' : '🔋 Fora da tomada! ') +
+        'Deixe esta tela aberta, com o aparelho a pelo menos 1 metro do berço.';
+    };
+    upd(); b.addEventListener('levelchange', upd); b.addEventListener('chargingchange', upd);
+  } catch (e) { /* sem API de bateria (iPhone/Firefox) */ }
+}
+
+$('switchCam').onclick = async () => {
+  cam.facing = cam.facing === 'environment' ? 'user' : 'environment';
+  store.set('camFacing', cam.facing);
+  try { await openMedia(); } catch (e) { toast('Não deu pra trocar a câmera'); }
+};
+$('quality').onchange = async () => {
+  store.set('camQuality', $('quality').value);
+  try { await openMedia(); } catch (e) { toast('Essa qualidade não funcionou aqui'); }
+};
+$('autoDark').onchange = () => { store.set('autoDark', $('autoDark').checked ? '1' : '0'); cam.autoDarkDone = false; };
+$('camBlackout').onclick = () => blackout(true);
+$('newCode').onclick = () => {
+  if (!confirm('Gerar um código novo? Todos os monitores vão cair e precisarão do código novo.')) return;
+  for (const id of [...cam.monitors.keys()]) dropMonitor(id);
+  cam.code = genCode(); store.set('camCode', cam.code);
+  renderPairing(); connectCamPeer();
+};
+
+/* =========================================================
+   MODO MONITOR
+   ========================================================= */
+const mon = {
+  peer: null, conn: null, call: null, code: '', state: 'idle', lastSeen: 0, retryT: null, tick: 0, everLive: false, liveAt: 0,
+  silentTrack: null, micTrack: null, audioSender: null, analyser: null, srcNode: null, srcStream: null, buf: null,
+  localSound: 0, remote: { s: null, m: null, light: false, at: 0 }, samples: [],
+  lastCry: 0, lastMotion: 0, userMuted: false, ptt: false, flashT: null,
+  rot: 0, zone: null, camV: 1, events: [], unseen: 0, started: false
+};
+
+function startMonitorScreen() {
+  show('monitor');
+  store.set('role', 'monitor');
+  const c = normCode(params.get('c') || store.get('monCode', ''));
+  if (c.length === 8) $('codeInput').value = fmtCode(c);
+  else setTimeout(() => $('codeInput').focus(), 100);
+}
+
+$('codeInput').addEventListener('input', e => {
+  const c = normCode(e.target.value).slice(0, 8);
+  e.target.value = c.length > 4 ? fmtCode(c) : c;
+});
+$('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') monitorConnect(); });
+$('connectBtn').onclick = () => monitorConnect();
+
+function loadMonitorPrefs() {
+  $('sens').value = store.get('sens', '45');
+  $('motionSens').value = store.get('motionSens', '55');
+  $('bright').value = store.get('bright', '100');
+  $('soundOn').checked = store.get('alertsOn', '1') === '1';
+  $('motionOn').checked = store.get('motionOn', '1') === '1';
+  mon.rot = Number(store.get('rot', '0')) || 0;
+  mon.events = store.json('events', []).filter(e => Date.now() - e.t < 86400000);
+  applyBright(); drawThresholds(); updateNotifInfo();
+}
+
+function monitorConnect(code) {
+  const c = normCode(code || $('codeInput').value);
+  if (c.length !== 8) { toast('O código tem 8 letras/números'); return; }
+  if (mon.started) return;
+  mon.started = true;
+  mon.code = c; store.set('monCode', c); store.set('role', 'monitor');
+  loadMonitorPrefs();
+  const ctx = getAudioCtx();                      // criado no toque = som liberado
+  const dst = ctx.createMediaStreamDestination(); // trilha de silêncio (vira microfone no "falar")
+  mon.silentTrack = dst.stream.getAudioTracks()[0];
+  mon.analyser = ctx.createAnalyser(); mon.analyser.fftSize = 2048;
+  mon.buf = new Float32Array(mon.analyser.fftSize);
+  if (!isApp && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(updateNotifInfo).catch(() => {});
+  if (params.has('c')) history.replaceState(null, '', location.pathname);
+  show('none'); $('viewer').hidden = false;
+  $('connInfo').textContent = 'Câmera ' + fmtCode(c);
+  keepAwake();
+  native('requestNotifications').then(() => native('startService', { mode: 'monitor', text: 'Câmera ' + fmtCode(c) }));
+  addEvent('start', 'Monitor ligado');
+  layoutStage();
+  createMonPeer();
+  setInterval(monTick, 1000);
+  setInterval(meterTick, 120);
+  window.addEventListener('resize', layoutStage);
+  $('remoteVideo').addEventListener('resize', layoutStage);
+  $('remoteVideo').addEventListener('loadedmetadata', layoutStage);
+}
+
+function setMonState(state, text) {
+  mon.state = state;
+  setPill($('monStatus'), state === 'live' ? 'Ao vivo' : state === 'offline' ? 'Sem sinal' : 'Conectando', state === 'live' ? 'ok' : state === 'offline' ? 'bad' : 'warn');
+  $('overlayStatus').hidden = state === 'live';
+  $('overlayText').textContent = text;
+}
+
+function createMonPeer() {
+  clearTimeout(mon.retryT);
+  if (mon.peer) { try { mon.peer.destroy(); } catch (e) {} }
+  setMonState('connecting', 'Conectando…');
+  const peer = new PeerCtor(peerOptions());
+  mon.peer = peer;
+  peer.on('open', () => dialCamera());
+  peer.on('call', call => onCamCall(call));
+  peer.on('disconnected', () => {
+    if (mon.peer !== peer || peer.destroyed) return;
+    setTimeout(() => { if (mon.peer === peer && !peer.destroyed && peer.disconnected) { try { peer.reconnect(); } catch (e) {} } }, 2000);
+  });
+  peer.on('error', err => {
+    console.warn('monitor/peer', err.type, err);
+    if (mon.peer !== peer) return;
+    if (err.type === 'peer-unavailable') {
+      connectionLost(mon.everLive ? 'A câmera saiu do ar. Tentando de novo…' : 'Não achei a câmera. Ela está aberta? O código está certo?');
+      return;
+    }
+    if (err.type === 'browser-incompatible') { setMonState('offline', 'Este navegador não tem suporte'); return; }
+    connectionLost('Sem internet. Tentando de novo…', true);
+  });
+}
+
+function scheduleDial(ms, recreate) {
+  clearTimeout(mon.retryT);
+  mon.retryT = setTimeout(() => {
+    const p = mon.peer;
+    if (recreate || !p || p.destroyed) return createMonPeer();
+    if (p.disconnected) { try { p.reconnect(); } catch (e) { return createMonPeer(); } return scheduleDial(3000); }
+    dialCamera();
+  }, ms);
+}
+
+function dialCamera() {
+  const peer = mon.peer; if (!peer || !peer.open) return scheduleDial(2000);
+  if (mon.conn) { const old = mon.conn; mon.conn = null; try { old.close(); } catch (e) {} }
+  if (mon.state !== 'offline') setMonState('connecting', 'Procurando a câmera…');
+  const conn = peer.connect(PREFIX + mon.code, { reliable: true });
+  mon.conn = conn;
+  conn.on('open', () => {
+    mon.lastSeen = Date.now();
+    conn.send({ type: 'hello', v: 2 });
+    if (mon.state !== 'live') setMonState('waiting', 'Recebendo vídeo…');
+  });
+  conn.on('data', d => {
+    if (mon.conn !== conn || !d) return;
+    mon.lastSeen = Date.now();
+    if (d.type === 'ping') {
+      showBattery(d.battery);
+      mon.camV = d.v || 1;
+      mon.zone = validZone(d.zone);
+      drawZone($('zoneBox'), $('motionOn').checked ? mon.zone : null);
+      updateZoneInfo();
+    } else if (d.type === 'lv') {
+      mon.remote = { s: typeof d.s === 'number' ? d.s : null, m: typeof d.m === 'number' ? d.m : null, light: !!d.light, at: Date.now() };
+      evalAlerts();
+    }
+  });
+  conn.on('close', () => { if (mon.conn === conn) connectionLost('A câmera desconectou. Tentando de novo…'); });
+  conn.on('error', e => console.warn('conn', e));
+  setTimeout(() => { if (mon.conn === conn && !conn.open) connectionLost('A câmera não respondeu. Tentando de novo…'); }, 12000);
+}
+
+function connectionLost(text, recreate) {
+  const wasLive = mon.state === 'live';
+  if (mon.call) { const c = mon.call; mon.call = null; try { c.close(); } catch (e) {} }
+  if (mon.conn) { const c = mon.conn; mon.conn = null; try { c.close(); } catch (e) {} }
+  mon.audioSender = null;
+  mon.remote = { s: null, m: null, light: false, at: 0 };
+  setMonState('offline', text);
+  if (wasLive) { addEvent('lost', 'Conexão com a câmera caiu'); alarm('lost'); }
+  scheduleDial(3000, recreate);
+}
+
+function onCamCall(call) {
+  if (call.peer !== PREFIX + mon.code) { call.close(); return; }
+  if (mon.call && mon.call !== call) { const old = mon.call; mon.call = null; try { old.close(); } catch (e) {} }
+  mon.call = call;
+  call.answer(new MediaStream([mon.silentTrack]));
+  call.on('stream', s => { if (mon.call === call) attachRemote(s); });
+  call.on('close', () => { if (mon.call === call) { mon.call = null; if (mon.state === 'live') connectionLost('O vídeo parou. Tentando de novo…'); } });
+  call.on('error', e => console.warn('call', e));
+  const pc = call.peerConnection;
+  if (pc) pc.addEventListener('iceconnectionstatechange', () => {
+    if (mon.call === call && pc.iceConnectionState === 'failed') connectionLost('A conexão falhou. Tentando de novo…');
+  });
+}
+
+function attachRemote(s) {
+  // o PeerJS dispara 'stream' uma vez por trilha (áudio e vídeo) com o mesmo objeto
+  const v = $('remoteVideo');
+  if (v.srcObject !== s) {
+    v.srcObject = s;
+    v.muted = mon.userMuted || mon.ptt;
+    v.play().then(() => { if (!v.muted || mon.userMuted) $('unmuteBtn').hidden = true; }).catch(err => {
+      if (err.name !== 'NotAllowedError') return;
+      v.muted = true; v.play().catch(() => {});   // navegador bloqueou o som: toca mudo e pede um toque
+      $('unmuteBtn').hidden = false;
+    });
+  }
+  if (s.getAudioTracks().length && mon.srcStream !== s) {
+    if (mon.srcNode) { try { mon.srcNode.disconnect(); } catch (e) {} }
+    mon.srcNode = getAudioCtx().createMediaStreamSource(s);
+    mon.srcNode.connect(mon.analyser);
+    mon.srcStream = s;
+  }
+  const pc = mon.call && mon.call.peerConnection;
+  mon.audioSender = pc ? pc.getSenders().find(x => x.track && x.track.kind === 'audio') || null : null;
+  mon.lastSeen = Date.now();
+  mon.samples = [];
+  if (mon.state !== 'live') {
+    if (mon.everLive) addEvent('back', 'Conexão voltou');
+    mon.everLive = true; mon.liveAt = Date.now();
+  }
+  setMonState('live', 'Ao vivo');
+  layoutStage();
+}
+
+function monTick() {
+  mon.tick++;
+  $('clock').textContent = hhmm(Date.now());
+  if ((mon.state === 'live' || mon.state === 'waiting') && Date.now() - mon.lastSeen > 12000) {
+    connectionLost('Sem sinal da câmera. Tentando de novo…');
+    return;
+  }
+  if (mon.state === 'waiting' && mon.conn && mon.conn.open && !mon.call && mon.tick % 5 === 0) {
+    try { mon.conn.send({ type: 'media-restart' }); } catch (e) {}
+  }
+  if (mon.conn && mon.conn.open && mon.tick % 3 === 0) { try { mon.conn.send({ type: 'ping' }); } catch (e) {} }
+}
+
+function showBattery(b) {
+  const el = $('camBattery');
+  if (!b) { el.hidden = true; return; }
+  el.hidden = false;
+  setPill(el, (b.charging ? '⚡ ' : '🔋 ') + b.level + '%', !b.charging && b.level <= 20 ? 'bad' : '');
+  el.title = 'Bateria da câmera';
+}
+
+/* ---------- Medidores e alertas ---------- */
+const soundThr = () => 100 - Number($('sens').value);
+const motionThr = () => 100 - Number($('motionSens').value);
+function drawThresholds() {
+  $('soundThr').style.left = soundThr() + '%';
+  $('motionThr').style.left = motionThr() + '%';
+  $('soundLine').classList.toggle('off', !$('soundOn').checked);
+  $('motionLine').classList.toggle('off', !$('motionOn').checked);
+}
+
+function currentSound() {
+  const fresh = Date.now() - mon.remote.at < 1500;
+  return fresh && mon.remote.s != null ? mon.remote.s : mon.localSound;   // som medido na câmera, ou aqui
+}
+function currentMotion() { return Date.now() - mon.remote.at < 1500 ? mon.remote.m : null; }
+
+function meterTick() {
+  if (mon.analyser) mon.localSound = mon.localSound * 0.6 + levelOf(mon.analyser, mon.buf) * 0.4;
+  const s = currentSound(), m = currentMotion();
+  $('soundFill').style.width = s.toFixed(1) + '%';
+  $('soundFill').classList.toggle('hot', s > soundThr());
+  $('motionFill').style.width = (m || 0) + '%';
+  $('motionFill').classList.toggle('hot', m != null && m > motionThr());
+  $('motionLine').title = m == null ? 'Movimento: atualize a câmera pra versão nova' : 'Movimento no berço';
+  // sem dados da câmera, o alerta de som usa o que chega aqui
+  if (!(Date.now() - mon.remote.at < 1500)) evalAlerts();
+}
+
+function evalAlerts() {
+  const now = Date.now(), s = currentSound(), m = currentMotion();
+  mon.samples.push({ t: now, s: s > soundThr(), m: m != null && m > motionThr(), light: mon.remote.light });
+  while (mon.samples.length && now - mon.samples[0].t > 2500) mon.samples.shift();
+  if (mon.state !== 'live' || now - mon.liveAt < 4000 || mon.samples.length < 3) return;
+  const n = mon.samples.length;
+  const hotS = mon.samples.filter(x => x.s).length / n;
+  const hotM = mon.samples.filter(x => x.m).length / n;
+  const light = mon.samples.some(x => x.light);
+  if ($('soundOn').checked && !mon.ptt && hotS >= 0.5 && now - mon.lastCry > 30000) {
+    mon.lastCry = now; addEvent('cry', 'Choro ou barulho no quarto'); alarm('cry');
+  } else if ($('motionOn').checked && !light && hotM >= 0.5 && now - mon.lastMotion > 60000 && now - mon.lastCry > 5000) {
+    mon.lastMotion = now; addEvent('motion', 'Movimento no berço'); alarm('motion');
+  }
+}
+
+const ALERTS = {
+  cry: { icon: '👶', title: 'Choro no quarto!', note: 'Barulho no quarto da Maya', body: 'O monitor ouviu som alto agora.', beep: [3, 880], vib: [400, 150, 400, 150, 400] },
+  motion: { icon: '🌀', title: 'Ela se mexeu', note: 'Movimento no berço', body: 'A câmera viu movimento no berço.', beep: [2, 660], vib: [300, 120, 300] },
+  lost: { icon: '⚠️', title: 'Perdi a conexão com a câmera', note: 'Babá: conexão perdida', body: 'O monitor parou de receber a câmera.', beep: [2, 440], vib: [800] }
+};
+function alarm(kind) {
+  const a = ALERTS[kind];
+  beep(a.beep[0], a.beep[1]);
+  if (isApp) native('vibrate'); else if (navigator.vibrate) navigator.vibrate(a.vib);
+  if (kind !== 'lost') blackout(false);
+  const f = $('alertFlash');
+  $('alertText').textContent = a.icon + ' ' + a.title;
+  f.className = kind; f.hidden = false;
+  clearTimeout(mon.flashT); mon.flashT = setTimeout(() => f.hidden = true, kind === 'lost' ? 15000 : 10000);
+  if (document.hidden) notify(a.note, a.body);
+}
+$('alertOk').onclick = () => $('alertFlash').hidden = true;
+
+async function notify(title, body) {
+  if (isApp) { native('alert', { title, body }); return; }
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    const opts = { body, tag: 'baba-maya', renotify: true, vibrate: [300, 100, 300], icon: 'icons/icon-192.png' };
+    if (reg) reg.showNotification(title, opts); else new Notification(title, opts);
+  } catch (e) { console.warn(e); }
+}
+function updateNotifInfo() {
+  const el = $('notifInfo'), btn = $('notifBtn');
+  if (isApp) { btn.hidden = true; el.textContent = 'Os alertas chegam como notificação mesmo com a tela bloqueada.'; return; }
+  if (!('Notification' in window)) { btn.hidden = true; el.textContent = 'Este navegador não mostra notificações. Deixe esta tela aberta.'; return; }
+  const p = Notification.permission;
+  btn.hidden = p !== 'default';
+  el.textContent = p === 'granted' ? 'Notificações ativadas (só funcionam com o navegador aberto).'
+    : p === 'denied' ? 'Notificações bloqueadas nas configurações do navegador.' : '';
+}
+$('notifBtn').onclick = () => Notification.requestPermission().then(updateNotifInfo);
+
+/* ---------- Histórico ---------- */
+const EV_ICON = { cry: '👶', motion: '🌀', lost: '⚠️', back: '✅', start: '▶️' };
+function addEvent(kind, text) {
+  mon.events.push({ t: Date.now(), kind, text });
+  mon.events = mon.events.filter(e => Date.now() - e.t < 86400000).slice(-200);
+  store.set('events', JSON.stringify(mon.events));
+  if (kind === 'cry' || kind === 'motion' || kind === 'lost') {
+    if ($('historySheet').hidden) mon.unseen++;
+    $('histBadge').textContent = mon.unseen; $('histBadge').hidden = !mon.unseen;
+  }
+  if (!$('historySheet').hidden) renderHistory();
+}
+function renderHistory() {
+  const ul = $('eventList'); ul.innerHTML = '';
+  const evs = [...mon.events].reverse();
+  if (!evs.length) { ul.innerHTML = '<li class="empty">Nada por aqui ainda.</li>'; return; }
+  for (const e of evs) {
+    const li = document.createElement('li');
+    const t = document.createElement('time'); t.textContent = hhmm(e.t, true);
+    const i = document.createElement('span'); i.className = 'i'; i.textContent = EV_ICON[e.kind] || '•';
+    const s = document.createElement('span'); s.textContent = e.text;
+    li.append(t, i, s); ul.appendChild(li);
+  }
+}
+$('historyBtn').onclick = () => { mon.unseen = 0; $('histBadge').hidden = true; renderHistory(); $('historySheet').hidden = false; };
+$('clearHist').onclick = () => { mon.events = []; store.set('events', '[]'); renderHistory(); };
+document.querySelectorAll('.sheet').forEach(sh => {
+  sh.addEventListener('click', e => { if (e.target === sh || e.target.closest('[data-close]')) sh.hidden = true; });
+});
+
+/* ---------- Imagem: encaixe, giro e área do berço ---------- */
+function layoutStage() {
+  const v = $('remoteVideo'), st = $('stage');
+  const vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+  const side = mon.rot % 180 !== 0;
+  const W = window.innerWidth, H = window.innerHeight;
+  const k = Math.min(W / (side ? vh : vw), H / (side ? vw : vh));
+  st.style.width = vw * k + 'px'; st.style.height = vh * k + 'px';
+  st.style.transform = 'translate(-50%,-50%) rotate(' + mon.rot + 'deg)';
+}
+function rotate() {
+  mon.rot = (mon.rot + 90) % 360; store.set('rot', String(mon.rot)); layoutStage();
+}
+$('rotBtn').onclick = rotate; $('rotBtn2').onclick = rotate;
+
+// converte um toque na tela pra posição (0–1) dentro da imagem, considerando o giro
+function toImage(x, y) {
+  const st = $('stage'), r = st.getBoundingClientRect();
+  const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+  const a = mon.rot * Math.PI / 180;
+  const lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a);
+  return { u: clamp(lx / st.offsetWidth + 0.5, 0, 1), v: clamp(ly / st.offsetHeight + 0.5, 0, 1) };
+}
+let zoneDrag = null, zoneDraft = null;
+function zoneMode(on) {
+  $('zoneLayer').hidden = !on; $('zoneBar').hidden = !on; $('bottomBar').hidden = on;
+  $('zoneDraft').hidden = true; $('zoneSave').disabled = true; zoneDraft = null;
+  drawZone($('zoneBox'), on ? null : ($('motionOn').checked ? mon.zone : null));
+}
+$('zoneBtn').onclick = () => {
+  if (mon.state !== 'live') { toast('Espere a imagem aparecer pra marcar a área'); return; }
+  if (mon.camV < 2) { toast('Abra a câmera na versão nova pra usar a área do berço'); return; }
+  $('settingsSheet').hidden = true; zoneMode(true);
+};
+$('zoneLayer').addEventListener('pointerdown', e => {
+  e.preventDefault(); $('zoneLayer').setPointerCapture(e.pointerId);
+  zoneDrag = toImage(e.clientX, e.clientY);
+});
+$('zoneLayer').addEventListener('pointermove', e => {
+  if (!zoneDrag) return;
+  const p = toImage(e.clientX, e.clientY);
+  zoneDraft = { x: Math.min(zoneDrag.u, p.u), y: Math.min(zoneDrag.v, p.v), w: Math.abs(p.u - zoneDrag.u), h: Math.abs(p.v - zoneDrag.v) };
+  drawZone($('zoneDraft'), zoneDraft);
+  $('zoneSave').disabled = !validZone(zoneDraft);
+});
+$('zoneLayer').addEventListener('pointerup', () => { zoneDrag = null; });
+function sendZone(z) {
+  mon.zone = z;
+  if (mon.conn && mon.conn.open) { try { mon.conn.send({ type: 'zone', zone: z }); } catch (e) {} }
+  zoneMode(false); updateZoneInfo();
+}
+$('zoneSave').onclick = () => { const z = validZone(zoneDraft); if (z) { sendZone(z); toast('Área do berço salva'); } };
+$('zoneAll').onclick = () => { sendZone(null); toast('Usando a imagem toda'); };
+$('zoneCancel').onclick = () => zoneMode(false);
+function updateZoneInfo() {
+  $('zoneInfo').textContent = mon.zone
+    ? 'Área do berço marcada (tracejado azul). Só o que acontece dentro dela conta.'
+    : 'Usando a imagem toda. Marcar só o berço evita alarme falso com sombras e gente passando.';
+}
+
+/* ---------- Falar com a bebê ---------- */
+async function pttDown(e) {
+  e.preventDefault();
+  if (mon.ptt) return;
+  mon.ptt = true; $('pttBtn').classList.add('on'); $('pttBtn').textContent = '🎙️ Falando…';
+  try {
+    if (!mon.micTrack || mon.micTrack.readyState === 'ended') {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      mon.micTrack = s.getAudioTracks()[0];
+    }
+    if (!mon.audioSender) throw new Error('sem conexão de áudio ainda');
+    if (!mon.ptt) return;                         // soltou enquanto pedia permissão
+    mon.micTrack.enabled = true;
+    $('remoteVideo').muted = true;                // evita microfonia
+    await mon.audioSender.replaceTrack(mon.micTrack);
+    if (!mon.ptt) await pttRestore();
+  } catch (err) {
+    console.warn(err);
+    mon.ptt = false; pttUi();
+    toast(mon.audioSender ? 'Não consegui usar o microfone' : 'Espere o vídeo conectar pra falar');
+  }
+}
+async function pttUp() { if (!mon.ptt) return; mon.ptt = false; pttUi(); await pttRestore(); }
+async function pttRestore() {
+  try { if (mon.audioSender) await mon.audioSender.replaceTrack(mon.silentTrack); } catch (e) {}
+  if (mon.micTrack) mon.micTrack.enabled = false;
+  $('remoteVideo').muted = mon.userMuted;
+  mon.samples = []; mon.lastCry = Math.max(mon.lastCry, Date.now() - 25000);  // ignora o eco da própria voz
+}
+function pttUi() { $('pttBtn').classList.remove('on'); $('pttBtn').textContent = '🎙️ Segure pra falar'; }
+const ptt = $('pttBtn');
+ptt.addEventListener('pointerdown', pttDown);
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => ptt.addEventListener(ev, pttUp));
+ptt.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- Controles do monitor ---------- */
+$('unmuteBtn').onclick = () => {
+  getAudioCtx(); mon.userMuted = false;
+  const v = $('remoteVideo'); v.muted = false; v.play().catch(() => {});
+  $('unmuteBtn').hidden = true; $('muteBtn').textContent = '🔊';
+};
+$('muteBtn').onclick = () => {
+  mon.userMuted = !mon.userMuted;
+  if (!mon.ptt) $('remoteVideo').muted = mon.userMuted;
+  $('muteBtn').textContent = mon.userMuted ? '🔇' : '🔊';
+  if (mon.userMuted) toast('Som desligado. Os alertas continuam funcionando');
+};
+$('settingsBtn').onclick = () => { updateNotifInfo(); updateZoneInfo(); $('settingsSheet').hidden = false; };
+$('sens').oninput = () => { store.set('sens', $('sens').value); drawThresholds(); };
+$('motionSens').oninput = () => { store.set('motionSens', $('motionSens').value); drawThresholds(); };
+$('soundOn').onchange = () => { store.set('alertsOn', $('soundOn').checked ? '1' : '0'); drawThresholds(); };
+$('motionOn').onchange = () => {
+  store.set('motionOn', $('motionOn').checked ? '1' : '0'); drawThresholds();
+  drawZone($('zoneBox'), $('motionOn').checked ? mon.zone : null);
+};
+function applyBright() {
+  const b = Number($('bright').value);
+  $('remoteVideo').style.filter = b > 100 ? `brightness(${b}%) contrast(${100 + (b - 100) / 4}%)` : '';
+}
+$('bright').oninput = () => { store.set('bright', $('bright').value); applyBright(); };
+$('monBlackout').onclick = () => { $('settingsSheet').hidden = true; blackout(true, 'Ouvindo e alertando · toque 2x pra voltar'); };
+$('changeCam').onclick = () => { store.set('monCode', ''); store.set('role', 'monitor'); leave(); };
+$('fsBtn').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+};
+
+/* =========================================================
+   INÍCIO
+   ========================================================= */
+function leave() {
+  native('stopService'); native('keepScreenOn', { on: false }); native('setBrightness', { value: -1 });
+  location.href = location.pathname;   // recarrega limpo, encerrando conexões
+}
+document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => {
+  if (b.closest('#camera') && cam.monitors.size && !confirm('Parar a câmera? O monitor vai perder a imagem.')) return;
+  store.set('role', '');
+  leave();
+});
+$('goCamera').onclick = () => startCamera();
+$('goMonitor').onclick = () => startMonitorScreen();
+$('resumeBtn').onclick = () => monitorConnect(store.get('monCode', ''));
+$('ver').textContent = 'versão ' + APP_VERSION + (isApp ? ' · app Android' : '');
+function backToApp() {
+  store.set('role', '');
+  native('stopService'); native('keepScreenOn', { on: false }); native('setBrightness', { value: -1 });
+  location.href = '../index.html?tab=baba';
+}
+$('backApp').onclick = backToApp;
+// Botão voltar do Android: sai do modo atual com cuidado, e da tela inicial volta pro app
+try {
+  const AppP = isApp && Capacitor.Plugins && Capacitor.Plugins.App;
+  if (AppP) AppP.addListener('backButton', () => {
+    const openSheet = document.querySelector('.sheet:not([hidden])');
+    if (openSheet) { openSheet.hidden = true; return; }
+    if (!$('blackoutLayer').hidden) { blackout(false); return; }
+    if (!$('zoneBar').hidden) { zoneMode(false); return; }
+    if ($('home').classList.contains('active')) { backToApp(); return; }
+    if ($('camera').classList.contains('active') && cam.monitors.size && !confirm('Parar a câmera? O monitor vai perder a imagem.')) return;
+    store.set('role', '');
+    leave();
+  });
+} catch (e) { console.warn('backButton', e); }
+
+if (!PeerCtor) toast('Não carregou a biblioteca de conexão. Recarregue a página.', 8000);
+const lastRole = store.get('role', '');
+const savedCode = normCode(store.get('monCode', ''));
+const modo = params.get('modo');
+if (modo === 'camera') startCamera();
+else if (modo === 'monitor') { if (savedCode.length === 8) monitorConnect(savedCode); else startMonitorScreen(); }
+else if (params.has('c')) startMonitorScreen();
+else if (lastRole === 'camera') startCamera();               // câmera volta sozinha se a página recarregar
+else if (lastRole === 'monitor' && savedCode.length === 8 && isApp) monitorConnect(savedCode);
+else if (lastRole === 'monitor' && savedCode.length !== 8) startMonitorScreen();
+if (savedCode.length === 8) { $('resumeCode').textContent = 'Câmera ' + fmtCode(savedCode); $('resumeBtn').hidden = false; }
+
+</script>
+</body>
+</html>
