@@ -204,8 +204,9 @@
         <small id="viewers">Nenhum monitor conectado</small>
       </div>
     </div>
+    <p class="hint" id="lockTip" hidden></p>
     <button id="camBlackout" class="primary">🌙 Apagar tela (continua transmitindo)</button>
-    <label class="check"><input type="checkbox" id="autoDark" checked> Apagar sozinha 1 minuto depois de conectar</label>
+    <label class="check"><input type="checkbox" id="autoDark" checked> <span id="autoDarkTxt">Apagar sozinha 1 minuto depois de conectar</span></label>
     <div class="row">
       <button id="switchCam">🔄 Trocar câmera</button>
       <select id="quality" aria-label="Qualidade">
@@ -380,11 +381,21 @@ function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.hidden = 
 
 /* ---------- Tela sempre ligada ---------- */
 let wantWake = false;
+let wakeSentinel = null;
 async function keepAwake() {
   wantWake = true;
   native('keepScreenOn', { on: true });
-  try { if ('wakeLock' in navigator && document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); }
+  try { if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeSentinel) {
+    wakeSentinel = await navigator.wakeLock.request('screen');
+    wakeSentinel.addEventListener('release', () => { wakeSentinel = null; });
+  } }
   catch (e) { console.warn('wakeLock', e.name); }
+}
+// Deixa o celular apagar e bloquear a tela normalmente
+function letSleep() {
+  wantWake = false;
+  native('keepScreenOn', { on: false });
+  if (wakeSentinel) { wakeSentinel.release().catch(() => {}); wakeSentinel = null; }
 }
 document.addEventListener('visibilitychange', () => { if (wantWake && document.visibilityState === 'visible') keepAwake(); });
 
@@ -427,7 +438,7 @@ function blackout(on, text) {
   $('blackoutLayer').hidden = !on;
   if (text) $('blackoutText').textContent = text;
   native('setBrightness', { value: on ? 0 : -1 });
-  if (!on) lastActivity = Date.now();
+  if (!on) { lastActivity = Date.now(); if (cam.sleeping) { cam.sleeping = false; keepAwake(); } }
 }
 $('blackoutLayer').addEventListener('pointerup', () => {
   const now = Date.now(); if (now - lastTap < 450) blackout(false); lastTap = now;
@@ -454,7 +465,7 @@ const cam = {
   peer: null, stream: null, code: '', facing: 'environment', monitors: new Map(), retryT: null, battery: null,
   zone: null, analyser: null, abuf: null, srcNode: null, sound: null, autoDarkDone: false, firstConnectAt: 0, lowPower: false
 };
-const md = { cv: document.createElement('canvas'), ctx: null, prev: null, level: 0, lightAt: 0 };
+const md = { cv: document.createElement('canvas'), ctx: null, prev: null, level: 0, lightAt: 0, reader: null, busy: false, lastFrameAt: 0, mutedAt: 0 };
 
 async function startCamera() {
   show('camera');
@@ -465,6 +476,7 @@ async function startCamera() {
   cam.zone = validZone(store.json('camZone', null));
   $('quality').value = store.get('camQuality', 'mid');
   $('autoDark').checked = store.get('autoDark', '1') === '1';
+  lockUi();
   renderPairing();
   drawZone($('camZone'), cam.zone);
   try { getAudioCtx(); } catch (e) {}
@@ -478,7 +490,10 @@ async function startCamera() {
     return;
   }
   keepAwake();
-  native('requestNotifications').then(() => native('startService', { mode: 'camera', text: 'Código ' + fmtCode(cam.code) }));
+  native('requestNotifications')
+    .then(() => native('startService', { mode: 'camera', text: 'Código ' + fmtCode(cam.code) }))
+    .then(() => native('batteryUnrestricted', { ask: store.get('battAsked', '') !== '1' }))
+    .then(() => store.set('battAsked', '1'));
   startBattery();
   connectCamPeer();
   setInterval(camTick, 3000);
@@ -503,6 +518,7 @@ async function openMedia() {
   v.srcObject = s;
   v.onloadedmetadata = v.onresize = sizePreview;
   md.prev = null; cam.lowPower = false;
+  startReader();
   // nível de som do quarto (pra mandar pro monitor)
   try {
     const ctx = getAudioCtx();
@@ -546,10 +562,40 @@ function renderPairing() {
 }
 
 /* ---- Detecção de movimento: compara quadros pequenos (64 px) dentro da área do berço ---- */
-function motionSample() {
-  const v = $('localVideo');
-  if (!v.videoWidth || v.readyState < 2) return;
-  const W = 64, H = clamp(Math.round(64 * v.videoHeight / v.videoWidth), 16, 128);
+// Lê os quadros direto da câmera, sem depender da tela estar desenhando (tela bloqueada)
+function startReader() {
+  md.reader = null; md.busy = false; md.lastFrameAt = 0; md.mutedAt = 0;
+  const t = cam.stream && cam.stream.getVideoTracks()[0];
+  if (!t || typeof MediaStreamTrackProcessor !== 'function') return;
+  try { md.reader = new MediaStreamTrackProcessor({ track: t, maxBufferSize: 1 }).readable.getReader(); }
+  catch (e) { console.warn('processor', e); md.reader = null; }
+}
+async function nextFrame() {
+  const r = md.reader; if (!r || md.busy) return null;
+  md.busy = true;
+  try {
+    const { value, done } = await r.read();
+    if (md.reader !== r) { if (value) value.close(); return null; }
+    if (done) { md.reader = null; return null; }
+    return value;
+  } catch (e) { if (md.reader === r) md.reader = null; return null; }
+  finally { if (md.reader === r) md.busy = false; }
+}
+async function motionSample() {
+  let src, sw, sh, frame = null;
+  if (md.reader) {
+    frame = await nextFrame(); if (!frame) return;
+    src = frame; sw = frame.displayWidth; sh = frame.displayHeight;
+  } else {
+    const v = $('localVideo');
+    if (!v.videoWidth || v.readyState < 2) return;
+    src = v; sw = v.videoWidth; sh = v.videoHeight;
+  }
+  md.lastFrameAt = Date.now();
+  try { motionFrom(src, sw, sh); } finally { if (frame) frame.close(); }
+}
+function motionFrom(v, vw, vh) {
+  const W = 64, H = clamp(Math.round(64 * vh / vw), 16, 128);
   if (md.cv.width !== W || md.cv.height !== H || !md.ctx) {
     md.cv.width = W; md.cv.height = H;
     md.ctx = md.cv.getContext('2d', { willReadFrequently: true }); md.prev = null;
@@ -596,8 +642,50 @@ function camLevels() {
   if ($('autoDark').checked && cam.monitors.size && $('blackoutLayer').hidden && !cam.autoDarkDone &&
       Date.now() - cam.firstConnectAt > 60000 && Date.now() - lastActivity > 60000) {
     cam.autoDarkDone = true;
-    blackout(true);
+    camDark();
   }
+  camWatchdog();
+}
+
+/* ---- Tela bloqueada na câmera ----
+   No app, a câmera continua filmando com a tela bloqueada (economiza a tela inteira).
+   Se algum celular cortar a câmera mesmo assim, o vigia acende a tela e fica no modo tela preta. */
+const lockOk = () => isApp && store.get('lockFails', '') !== '1';
+function lockUi() {
+  const tip = $('lockTip');
+  if (!isApp) { tip.hidden = true; return; }
+  tip.hidden = false;
+  tip.textContent = lockOk()
+    ? '🔒 Depois de conectar, pode bloquear este celular no botão de ligar. A câmera continua filmando com a tela desligada e gasta bem menos bateria.'
+    : '⚠️ Este celular para a câmera quando a tela bloqueia. Aqui a tela fica preta, mas ligada. Deixe no carregador.';
+  $('camBlackout').textContent = lockOk() ? '🔒 Apagar a tela agora (continua transmitindo)' : '🌙 Apagar tela (continua transmitindo)';
+  $('autoDarkTxt').textContent = lockOk() ? 'Desligar a tela sozinha 1 minuto depois de conectar' : 'Apagar sozinha 1 minuto depois de conectar';
+}
+function camDark() {
+  if (lockOk()) {
+    // preto na hora e libera o celular pra bloquear a tela no tempo normal dele
+    blackout(true, 'A tela vai desligar sozinha · pode bloquear no botão de ligar');
+    letSleep(); cam.sleeping = true;
+  } else blackout(true);
+}
+function camWatchdog() {
+  if (!isApp || !cam.stream) return;
+  const t = cam.stream.getVideoTracks()[0]; if (!t) return;
+  const now = Date.now();
+  if (t.muted) { if (!md.mutedAt) md.mutedAt = now; } else md.mutedAt = 0;
+  const stalled = t.readyState === 'ended'
+    || (md.mutedAt && now - md.mutedAt > 5000)
+    || (md.reader && md.lastFrameAt && now - md.lastFrameAt > 8000);
+  if (!stalled || now - (cam.rescueAt || 0) < 60000) return;
+  cam.rescueAt = now;
+  console.warn('câmera parou', { ended: t.readyState, muted: t.muted, last: now - md.lastFrameAt });
+  if (cam.sleeping) store.set('lockFails', '1');   // parou com a tela liberada pra bloquear: plano B
+  cam.sleeping = false;
+  native('wakeScreen');
+  keepAwake();
+  lockUi();
+  blackout(true, 'A câmera precisa da tela ligada neste celular · toque 2x pra voltar');
+  setTimeout(() => openMedia().catch(e => console.warn('reabrir câmera', e)), 1500);
 }
 
 function connectCamPeer() {
@@ -746,7 +834,7 @@ $('quality').onchange = async () => {
   try { await openMedia(); } catch (e) { toast('Essa qualidade não funcionou aqui'); }
 };
 $('autoDark').onchange = () => { store.set('autoDark', $('autoDark').checked ? '1' : '0'); cam.autoDarkDone = false; };
-$('camBlackout').onclick = () => blackout(true);
+$('camBlackout').onclick = () => camDark();
 $('newCode').onclick = () => {
   if (!confirm('Gerar um código novo? Todos os monitores vão cair e precisarão do código novo.')) return;
   for (const id of [...cam.monitors.keys()]) dropMonitor(id);

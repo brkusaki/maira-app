@@ -5,7 +5,10 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.WindowManager;
@@ -72,7 +75,57 @@ public class BabaNativePlugin extends Plugin {
     @PluginMethod
     public void stopService(PluginCall call) {
         getContext().stopService(new Intent(getContext(), BabaService.class));
+        final Activity a = getActivity();
+        a.runOnUiThread(() -> showOverLock(a, false));
         call.resolve();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void showOverLock(Activity a, boolean on) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            a.setShowWhenLocked(on);
+            a.setTurnScreenOn(on);
+        } else {
+            int f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON;
+            if (on) a.getWindow().addFlags(f); else a.getWindow().clearFlags(f);
+        }
+    }
+
+    /** Plano B: este celular cortou a câmera com a tela bloqueada. Acende a tela por cima do bloqueio. */
+    @PluginMethod
+    @SuppressWarnings("deprecation")
+    public void wakeScreen(PluginCall call) {
+        final Activity a = getActivity();
+        a.runOnUiThread(() -> {
+            showOverLock(a, true);
+            a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        if (pm != null) {
+            PowerManager.WakeLock w = pm.newWakeLock(
+                PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "babamaya:wake");
+            w.acquire(5000);
+        }
+        call.resolve();
+    }
+
+    /** Fora da otimização de bateria: o Android não corta o Wi-Fi da câmera de madrugada. */
+    @PluginMethod
+    public void batteryUnrestricted(PluginCall call) {
+        JSObject r = new JSObject();
+        String pkg = getContext().getPackageName();
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        boolean ok = pm == null || pm.isIgnoringBatteryOptimizations(pkg);
+        if (!ok && Boolean.TRUE.equals(call.getBoolean("ask", false))) {
+            try {
+                Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + pkg));
+                getActivity().startActivity(i);
+            } catch (Exception e) {
+                // alguns celulares não têm essa tela
+            }
+        }
+        r.put("ok", ok);
+        call.resolve(r);
     }
 
     @PluginMethod

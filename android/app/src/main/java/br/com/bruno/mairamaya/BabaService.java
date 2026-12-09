@@ -85,6 +85,7 @@ public class BabaService extends Service {
         }
         acquireLocks();
         running = true;
+        BabaWebView.keepAlive = camera;
         return START_NOT_STICKY;
     }
 
@@ -111,6 +112,7 @@ public class BabaService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        BabaWebView.keepAlive = false;
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
         wakeLock = null;
