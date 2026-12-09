@@ -255,7 +255,7 @@ html.noite .carimbo{border-color:#8eaad3;color:#8eaad3;box-shadow:inset 0 0 0 3p
 .semana-hero .dica{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.18);border-radius:16px;padding:12px;margin-top:12px;font-weight:600}
 /* Linha do dia */
 .linha-dia{width:100%;height:auto;margin-top:8px;overflow:visible}
-.card .rotulo + small svg.i{width:13px;height:13px;vertical-align:-2px}
+.pt{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 3px 0 7px}
 
 .capa-foto .grande{font-size:clamp(1.9rem,9.5vw,2.6rem);white-space:nowrap}
 .capa-foto::before{background:linear-gradient(90deg,rgba(201,84,124,.97) 0%,rgba(224,112,138,.9) 45%,rgba(232,140,160,.3) 68%,transparent 82%)}
@@ -297,3 +297,8 @@ html.foto .som-item{background:var(--vidro);-webkit-backdrop-filter:blur(14px);b
 .som-op .som-nome{flex:1;text-align:left;font-weight:600;padding:8px 0}
 .som-op.on .som-nome{color:var(--rosa)}
 .lista-dicas{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:8px;line-height:1.45}
+
+/* Horário do próximo alarme */
+.alarme{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 12px;border-radius:14px;background:var(--rosa-s);color:var(--ink);font-size:.92rem}
+.alarme svg.i{width:18px;height:18px;flex:none;color:var(--rosa)}
+.alarme.off{background:var(--line);opacity:.7}

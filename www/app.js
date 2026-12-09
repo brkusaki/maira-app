@@ -213,7 +213,7 @@ function listaNotificacoes() {
       if (ad && ad.base === u.id && ad.ate > at) at = ad.ate;
       const body = `A última começou às ${hora(u.ini)}.` + (prox ? ` Comece pelo lado ${ladoNome(prox)}.` : '');
       const base = { tab: 'maya', sub: 'mamadas', canal: canalAlarme(), acao: 'MAMADA' };
-      L.push(Object.assign({ id: 1, at, title: `Hora da mamada da ${cfg.bebe} 🍼`, body }, base));
+      L.push(Object.assign({ id: 1, k: 'mamada', at, title: `Hora da mamada da ${cfg.bebe} 🍼`, body }, base));
       if (AL.mamadaInsistir) { L.push(Object.assign({ id: 2, at: at + 5 * MIN, title: `Já começou a mamada? 🍼`, body }, base)); L.push(Object.assign({ id: 3, at: at + 10 * MIN, title: `Lembrete: mamada da ${cfg.bebe} 🍼`, body }, base)); }
     }
   }
@@ -226,7 +226,7 @@ function listaNotificacoes() {
     if (!AL.fraldaNoite) { const d = new Date(at), h = d.getHours(); if (h >= 23 || h < 6) { if (h >= 23) d.setDate(d.getDate() + 1); d.setHours(6, 0, 0, 0); at = +d; } }
     const base = { tab: 'maya', sub: 'fraldas', canal: canalAlarme(), acao: 'FRALDA' };
     const body = uf ? `A última troca foi às ${hora(uf.t)}.` : 'Hora de dar uma olhadinha.';
-    L.push(Object.assign({ id: 10, at, title: 'Conferir a fralda da ' + cfg.bebe + ' 👶', body }, base));
+    L.push(Object.assign({ id: 10, k: 'fralda', at, title: 'Conferir a fralda da ' + cfg.bebe + ' 👶', body }, base));
     L.push(Object.assign({ id: 11, at: at + 15 * MIN, title: 'Já conferiu a fralda? 👶', body }, base));
   }
   // Remédios
@@ -235,11 +235,11 @@ function listaNotificacoes() {
     const quem = r.quem === 'bebe' ? cfg.bebe : cfg.mae;
     const title = `💊 ${r.nome}` + (r.dose ? ` — ${r.dose}` : ''); const body = `Remédio de ${quem}. Toque para marcar que tomou.`;
     if (r.modo === 'horarios') {
-      (r.horarios || []).forEach((hh, k) => { for (let d = 0; d < 3; d++) L.push({ id: 200 + i * 30 + k * 3 + d, at: emHorario(d, hh), tab: 'mae', sub: 'remedios', title, body, canal: rc, acao: 'REMEDIO', extra: { remId: r.id } }); });
+      (r.horarios || []).forEach((hh, k) => { for (let d = 0; d < 3; d++) L.push({ id: 200 + i * 30 + k * 3 + d, k: 'rem:' + r.id, at: emHorario(d, hh), tab: 'mae', sub: 'remedios', title, body, canal: rc, acao: 'REMEDIO', extra: { remId: r.id } }); });
     } else {
       const u = ultimos(S.doses.filter(d => d.remId === r.id), 't')[0];
       const ad = DEV.adiado['rem' + r.id];
-      if (u) L.push({ id: 100 + i, at: ad && ad.base === u.id && ad.ate > u.t ? ad.ate : u.t + (+r.h || 8) * H, tab: 'mae', sub: 'remedios', title, body, canal: rc, acao: 'REMEDIO', extra: { remId: r.id } });
+      if (u) L.push({ id: 100 + i, k: 'rem:' + r.id, at: ad && ad.base === u.id && ad.ate > u.t ? ad.ate : u.t + (+r.h || 8) * H, tab: 'mae', sub: 'remedios', title, body, canal: rc, acao: 'REMEDIO', extra: { remId: r.id } });
     }
   });
   // Água
@@ -270,6 +270,34 @@ function listaNotificacoes() {
   // Lembretes livres
   S.lemb.filter(l => l.quando > agora).sort((a, b) => a.quando - b.quando).slice(0, 40).forEach((l, k) => L.push({ id: 800 + k, at: l.quando, tab: 'mais', sub: 'lembretes', title: '⏰ ' + l.titulo, body: l.obs || 'Lembrete' }));
   return L;
+}
+// Horário em que o alarme vai tocar: usa a mesma conta que agenda os alarmes de verdade
+function proxAlarme(k) {
+  const l = listaNotificacoes().filter(n => n.k === k).sort((a, b) => a.at - b.at);
+  const f = l.find(n => n.at > Date.now());
+  return f ? { at: f.at } : l.length ? { at: l[l.length - 1].at, passou: true } : null;
+}
+const caixaAlarme = (txt, ligado = true) => `<p class="alarme${ligado ? '' : ' off'}">${ic('bell')}<span>${txt}</span></p>`;
+function alarmeMamada() {
+  if (!nascida()) return '';
+  if (!DEV.alarmes.mamada) return caixaAlarme('Alarme da mamada desligado', false);
+  const a = S.ativo.mamada;
+  if (a) return caixaAlarme(`Quando terminar, o próximo alarme toca às <b>${hora(a.ini + cfg.intervaloMamada * MIN)}</b>`);
+  const al = proxAlarme('mamada');
+  if (!al) return caixaAlarme('O alarme da mamada começa depois da primeira mamada anotada');
+  return caixaAlarme(`${al.passou ? 'O alarme da mamada tocou' : 'Próximo alarme da mamada'}: <b>${dataHora(al.at)}</b>`);
+}
+function alarmeFralda() {
+  if (!nascida()) return '';
+  if (!DEV.alarmes.fralda) return caixaAlarme('Alarme de conferir fralda desligado', false);
+  const al = proxAlarme('fralda');
+  return al ? caixaAlarme(`${al.passou ? 'O alarme da fralda tocou' : 'Próximo alarme da fralda'}: <b>${dataHora(al.at)}</b>`) : '';
+}
+function alarmeRem(r, u) {
+  if (r.ativo === false) return caixaAlarme('Remédio pausado: sem alarme', false);
+  if (r.modo !== 'horarios' && !u) return caixaAlarme('Marque a primeira dose para o alarme começar');
+  const al = proxAlarme('rem:' + r.id);
+  return al ? caixaAlarme(`${al.passou ? 'O alarme tocou' : 'Próximo alarme'}: <b>${dataHora(al.at)}</b>`) : caixaAlarme('Sem horário definido', false);
 }
 let filaNotif = Promise.resolve();
 function agendarDepois() { clearTimeout(agendarDepois.t); agendarDepois.t = setTimeout(() => { filaNotif = filaNotif.then(() => N.substituir(listaNotificacoes())); }, 600); }
@@ -596,7 +624,7 @@ function vInicio() {
     ${cardConsulta()}
     <div class="card"><div class="linha entre"><span class="rotulo">Última mamada</span>${u ? `<small data-rel="${u.ini}"></small>` : ''}</div>
       ${u ? `<div class="linha entre" style="margin-top:6px"><span class="grande" style="font-size:2rem">${hora(u.ini)}</span><span class="tag">${u.tipo === 'peito' ? 'terminou no ' + ladoNome(u.ladoFim) : 'mamadeira ' + (u.ml || '') + ' ml'}</span></div>
-      <p class="mute">Próxima por volta das <b style="color:var(--ink)">${hora(u.ini + cfg.intervaloMamada * MIN)}</b>${u.tipo === 'peito' ? ' · começar pelo ' + ladoNome(u.ladoFim === 'E' ? 'D' : 'E') : ''} · ${ult24(S.mam).length} em 24h</p>` : '<p class="mute">Nenhuma registrada ainda.</p>'}</div>
+      <p class="mute">${(al => al && !al.passou ? 'Alarme às' : 'Próxima por volta das')(proxAlarme('mamada'))} <b style="color:var(--ink)">${hora((al => al && !al.passou ? al.at : u.ini + cfg.intervaloMamada * MIN)(proxAlarme('mamada')))}</b>${u.tipo === 'peito' ? ' · começar pelo ' + ladoNome(u.ladoFim === 'E' ? 'D' : 'E') : ''} · ${ult24(S.mam).length} em 24h</p>` : '<p class="mute">Nenhuma registrada ainda.</p>'}</div>
     <div class="grade">
       <div class="card"><span class="rotulo">Fraldas hoje</span><p style="font-size:1.15rem;font-weight:700">${fh.filter(f => f.xixi).length} xixi <small>/ ${espXixi}+</small><br>${fh.filter(f => f.coco).length} cocô</p></div>
       <div class="card"><span class="rotulo">Sono 24h</span><p style="font-size:1.15rem;font-weight:700">${dur(sono24)}</p></div>
@@ -660,6 +688,7 @@ function vMamadas() {
       <button class="btn sec bloco" data-a="mManual" data-t="peito">${ic('notebook-pen')} Anotar mamada que já passou</button>
       <button class="btn sec bloco" style="margin-top:8px" data-a="mManual" data-t="mamadeira">${ic('milk')} Anotar mamadeira</button></div>`;
   }
+  h += alarmeMamada();
   if (nascida()) h += linhaDia();
   const l = ult24(S.mam);
   const peitoMin = l.reduce((s, m) => s + (m.segE || 0) + (m.segD || 0), 0);
@@ -689,6 +718,7 @@ function vFraldas() {
     ${tile('coco', 'ouro', 'Cocô', 'data-a="fralda" data-x="0" data-c="1"')}
     ${tile('droplets', 'verde', 'Os dois', 'data-a="fralda" data-x="1" data-c="1"')}</div>
     <button class="btn sec bloco" style="margin-top:10px" data-a="frManual">${ic('notebook-pen')} Anotar com outro horário</button>
+    ${alarmeFralda()}
     <div class="card"><h3>Hoje</h3><p>💧 Xixi: <b>${x}</b> <span class="mute">(esperado ${esp}+ no ${iv.diaVida}º dia)</span> · 💩 Cocô: <b>${fh.filter(f => f.coco).length}</b></p>
     <div class="barra"><i style="width:${Math.min(100, x / esp * 100)}%"></i></div><p class="mute" style="margin-top:10px">${C.fraldaDica}</p></div>`;
   h += historico(ultimos(S.fr, 't').slice(0, 30), f => `<span><b>${dataHora(f.t)}</b> ${f.xixi ? '💧' : ''}${f.coco ? '💩' : ''}${f.cor ? ' <small>' + esc(f.cor) + '</small>' : ''}</span>`, 'fr');
@@ -1113,13 +1143,29 @@ function formConsulta(c) {
 
 /* ---------------- Linha do dia (últimas 24h) ---------------- */
 function linhaDia() {
-  const fim = Date.now(), ini = fim - DIA, W = 320, x = t => Math.max(0, Math.min(W, (t - ini) / DIA * W));
-  const blocos = (arr, y, cor, ativo) => arr.filter(m => (m.fim || fim) > ini).map(m => `<rect x="${x(m.ini)}" y="${y}" width="${Math.max(2.5, x(m.fim || fim) - x(m.ini))}" height="14" rx="4" fill="${cor}"/>`).join('') + (ativo ? `<rect x="${x(ativo)}" y="${y}" width="${Math.max(2.5, x(fim) - x(ativo))}" height="14" rx="4" fill="${cor}" opacity=".55"/>` : '');
-  const marcas = [0, 6, 12, 18, 24].map(k => { const t = ini + k * H; return `<line x1="${x(t)}" y1="6" x2="${x(t)}" y2="76" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${Math.min(W - 14, Math.max(14, x(t)))}" y="92" text-anchor="middle" font-size="9" fill="var(--mute)">${k === 24 ? 'agora' : hora(t)}</text>`; }).join('');
-  const fr = S.fr.filter(f => f.t > ini).map(f => `<circle cx="${x(f.t)}" cy="69" r="4.5" fill="${f.coco ? 'var(--ouro)' : 'var(--azul)'}"/>`).join('');
-  return `<div class="card"><div class="linha entre"><span class="rotulo">Últimas 24 horas</span><small>${ic('milk')} mamadas · ${ic('moon')} sono · ${ic('droplet')} fraldas</small></div>
-  <svg viewBox="0 0 ${W} 96" class="linha-dia">${marcas}
-   <text x="2" y="18" font-size="0"></text>${blocos(S.mam, 12, 'var(--rosa)', S.ativo.mamada && S.ativo.mamada.ini)}${blocos(S.sono, 37, 'var(--lilas)', S.ativo.sono)}${fr}</svg></div>`;
+  const fim = Date.now(), ini = fim - DIA, X0 = 52, X1 = 316, LW = X1 - X0;
+  const x = t => X0 + Math.max(0, Math.min(1, (t - ini) / DIA)) * LW;
+  const faixas = [['Mamadas', 6], ['Sono', 34], ['Fraldas', 62]];
+  const fundo = faixas.map(([n, y]) => `<rect x="${X0}" y="${y}" width="${LW}" height="22" rx="8" fill="var(--line)" opacity=".45"/><text x="0" y="${y + 14.5}" font-size="9.5" font-weight="700" fill="var(--mute)">${n}</text>`).join('');
+  // horas redondas do relógio (00h, 06h, 12h, 18h), em vez de horários quebrados como 08:16
+  let t0 = new Date(ini).setMinutes(0, 0, 0) + H; while (new Date(t0).getHours() % 6) t0 += H;
+  let marcas = '';
+  for (let t = t0; t < fim; t += 6 * H) {
+    if (x(t) >= X1 - 40) continue; // colado no "agora": sem linha nem rótulo
+    marcas += `<line x1="${x(t)}" y1="2" x2="${x(t)}" y2="90" stroke="var(--mute)" opacity=".3" stroke-dasharray="2 3"/>`;
+    marcas += `<text x="${x(t)}" y="102" text-anchor="middle" font-size="9" fill="var(--mute)">${pad(new Date(t).getHours())}h</text>`;
+  }
+  marcas += `<text x="${X1}" y="102" text-anchor="end" font-size="9" font-weight="700" fill="var(--mute)">agora</text>`;
+  const bloco = (a, b, y, cor, op) => { const w = Math.max(5, x(b) - x(a)); return `<rect x="${Math.min(x(a), X1 - w)}" y="${y + 4}" width="${w}" height="14" rx="5" fill="${cor}"${op ? ` opacity="${op}"` : ''}/>`; };
+  const blocos = (arr, y, cor, ativo) => arr.filter(m => (m.fim || fim) > ini).map(m => bloco(m.ini, m.fim || fim, y, cor)).join('') + (ativo ? bloco(ativo, fim, y, cor, .55) : '');
+  let ult = -99;
+  const fr = S.fr.filter(f => f.t > ini).sort((p, q) => p.t - q.t).map(f => {
+    let cx = Math.min(x(f.t), X1 - 5); if (cx - ult < 10) cx = Math.min(ult + 10, X1 - 5); ult = cx; // afasta fraldas coladas
+    return `<circle cx="${cx}" cy="73" r="4.5" fill="${f.coco ? 'var(--ouro)' : 'var(--azul)'}" stroke="var(--card)" stroke-width="1.5"/>`;
+  }).join('');
+  const pt = c => `<i class="pt" style="background:var(--${c})"></i>`;
+  return `<div class="card"><div class="linha entre"><span class="rotulo">Últimas 24 horas</span><small>Fraldas: ${pt('azul')}xixi ${pt('ouro')}cocô</small></div>
+  <svg viewBox="0 0 320 108" class="linha-dia">${fundo}${marcas}${blocos(S.mam, 6, 'var(--rosa)', S.ativo.mamada && S.ativo.mamada.ini)}${blocos(S.sono, 34, 'var(--lilas)', S.ativo.sono)}${fr}</svg></div>`;
 }
 
 /* ---------------- Telas: Mãe ---------------- */
@@ -1149,13 +1195,11 @@ function vRemedios() {
   if (!l.length) h += `<div class="card vazio">Cadastre os remédios da ${esc(cfg.mae)} e da ${esc(cfg.bebe)} (só os que a médica/pediatra passou). O app avisa a hora de cada dose.</div>`;
   l.forEach(r => {
     const u = ultimos(S.doses.filter(d => d.remId === r.id), 't')[0];
-    let prox = '';
-    if (r.modo === 'horarios') { const hs = (r.horarios || []).map(x => emHorario(0, x)).concat((r.horarios || []).map(x => emHorario(1, x))).filter(t => t > Date.now()).sort(); prox = hs[0] ? 'Próxima: ' + dataHora(hs[0]) : ''; }
-    else if (u) prox = 'Próxima: ' + dataHora(u.t + (+r.h || 8) * H);
     h += `<div class="card" style="${r.ativo === false ? 'opacity:.55' : ''}"><div class="linha entre"><span><b>${esc(r.nome)}</b> <span class="tag">${r.quem === 'bebe' ? esc(cfg.bebe) : esc(cfg.mae)}</span><br><small>${esc(r.dose || '')} · ${r.modo === 'horarios' ? (r.horarios || []).join(', ') : 'a cada ' + (r.h || 8) + 'h'}</small></span>
       <button class="btn sec mini" data-a="remEditar" data-id="${r.id}">${ic('pencil')}</button></div>
-      <p class="mute">${u ? 'Última dose: ' + dataHora(u.t) : 'Nenhuma dose marcada'}${prox ? ' · ' + prox : ''}</p>
-      <button class="btn verde bloco" data-a="dose" data-id="${r.id}">${ic('check')} Tomou agora</button></div>`;
+      <p class="mute" style="margin:8px 0 0">${u ? `Última dose: <b style="color:var(--ink)">${dataHora(u.t)}</b> · <button class="link" data-a="editar" data-col="doses" data-id="${u.id}">corrigir horário</button>` : 'Nenhuma dose marcada'}</p>
+      ${alarmeRem(r, u)}
+      <div class="grade" style="margin-top:10px;grid-template-columns:3fr 2fr"><button class="btn verde" data-a="dose" data-id="${r.id}">${ic('check')} Tomou agora</button><button class="btn sec" data-a="doseOutra" data-id="${r.id}" style="white-space:nowrap;padding-inline:8px">${ic('alarm-clock')} Outra hora</button></div></div>`;
   });
   return h;
 }
@@ -1338,7 +1382,7 @@ const A = {
     const dif = a.ini - novo; a.ini = novo; const lado = 'seg' + (a.ladoIni || a.lado); a[lado] = Math.max(0, a[lado] + dif);
     salvar(); fecharModal(); render(); toast('Horário corrigido');
   },
-  editar: el => { const r = S[el.dataset.col].find(x => x.id === el.dataset.id); if (!r) return; ({ mam: formMamada, fr: formFralda, sono: formSono })[el.dataset.col](r); },
+  editar: el => { const r = S[el.dataset.col].find(x => x.id === el.dataset.id); if (!r) return; ({ mam: formMamada, fr: formFralda, sono: formSono, doses: formDose })[el.dataset.col](r); },
   sonoManual: () => formSono({}),
   frManual: () => formFralda({}),
   mManual: el => formMamada({ tipo: el.dataset.t }),
@@ -1398,6 +1442,13 @@ const A = {
     if (!id) S.rem.push(r); salvar(); fecharModal(); render();
   },
   remApagar: el => { if (!confirm('Apagar este remédio?')) return; S.rem = S.rem.filter(r => r.id !== el.dataset.id); S.doses = S.doses.filter(d => d.remId !== el.dataset.id); salvar(); fecharModal(); render(); },
+  doseOutra: el => formDose({ remId: el.dataset.id }),
+  doseSalvar: el => {
+    const id = el.dataset.id, r = S.rem.find(x => x.id === el.dataset.rem); const t = deInput($('#dsT').value);
+    if (id) { const d = S.doses.find(x => x.id === id); if (d) d.t = t; } else S.doses.push({ id: uid(), remId: el.dataset.rem, t });
+    salvar(); fecharModal(); render();
+    toast(r && r.modo !== 'horarios' ? `Dose salva ✅ Próximo alarme às ${hora(t + (+r.h || 8) * H)}` : 'Dose salva ✅');
+  },
   dose: el => { const r = S.rem.find(x => x.id === el.dataset.id); S.doses.push({ id: uid(), remId: r.id, t: Date.now() }); vibrar(); salvar(); render(); toast(r.modo === 'horarios' ? 'Dose marcada ✅' : `Dose marcada ✅ Próxima às ${hora(Date.now() + (+r.h || 8) * H)}`); },
   wa: el => abrirWa(el.dataset.m), waLivre: () => { const t = $('#waTxt').value.trim(); if (t) abrirWa(t); },
   // Parto
@@ -1554,6 +1605,13 @@ function formMamada(r) {
     <p class="mute" style="font-size:.85rem">Se mamou só de um lado, coloque 0 no outro.</p>`}
   <button class="btn bloco" style="margin-top:14px" data-a="mSalvar" data-t="${mam ? 'mamadeira' : 'peito'}" data-id="${r.id || ''}">Salvar</button>
   ${r.id ? `<button class="btn sec bloco" style="margin-top:8px" data-a="apagar" data-col="mam" data-id="${r.id}">Apagar</button>` : ''}`);
+}
+function formDose(r) {
+  const rem = S.rem.find(x => x.id === r.remId);
+  modal(`<h2>${r.id ? 'Corrigir hora da dose' : 'Dose em outro horário'}</h2><p class="mute">${esc(rem ? rem.nome : '')}${rem && rem.dose ? ' — ' + esc(rem.dose) : ''}</p>
+  <label>Tomou em</label><input id="dsT" type="datetime-local" value="${paraInput(r.t || Date.now())}">
+  <button class="btn bloco" style="margin-top:14px" data-a="doseSalvar" data-id="${r.id || ''}" data-rem="${r.remId}">Salvar</button>
+  ${r.id ? `<button class="btn sec bloco" style="margin-top:8px" data-a="apagar" data-col="doses" data-id="${r.id}">Apagar dose</button>` : ''}`);
 }
 function formFralda(r) {
   const tp = r.id ? (r.xixi && r.coco ? 'ambos' : r.coco ? 'coco' : 'xixi') : 'xixi';
