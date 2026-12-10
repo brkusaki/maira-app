@@ -110,6 +110,7 @@
     padding-top:max(12px,env(safe-area-inset-top));background:linear-gradient(rgba(0,0,0,.65),transparent)}
   .top .spacer{flex:1}
   .top button{background:rgba(24,28,48,.8);padding:9px 12px}
+  .top button.on{border-color:var(--accent);color:var(--accent)}
   #clock{font-variant-numeric:tabular-nums;font-weight:600;opacity:.85;font-size:.95rem}
   .bottom{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:30px 12px 12px;padding-bottom:max(14px,env(safe-area-inset-bottom));
     background:linear-gradient(transparent,rgba(0,0,0,.8))}
@@ -250,6 +251,7 @@
     <span class="spacer"></span>
     <span id="clock"></span>
     <span class="spacer"></span>
+    <button id="pipBtn" title="Mini janela com medidores" aria-label="Mini janela" hidden>⧉</button>
     <button id="rotBtn" title="Girar imagem" aria-label="Girar imagem">↻</button>
     <button id="fsBtn" title="Tela cheia" aria-label="Tela cheia">⛶</button>
   </div>
@@ -1012,6 +1014,7 @@ function attachRemote(s) {
   const v = $('remoteVideo');
   if (v.srcObject !== s) {
     v.srcObject = s;
+    if (pip.win) pip.video.srcObject = s;
     v.muted = mon.userMuted || mon.ptt;
     v.play().then(() => { if (!v.muted || mon.userMuted) $('unmuteBtn').hidden = true; }).catch(err => {
       if (err.name !== 'NotAllowedError') return;
@@ -1096,6 +1099,7 @@ function currentMotion() { return Date.now() - mon.remote.at < 1500 ? mon.remote
 
 function meterTick() {
   if (mon.analyser) mon.localSound = mon.localSound * 0.6 + levelOf(mon.analyser, mon.buf) * 0.4;
+  pipUpdate();
   if (document.hidden) { if (!(Date.now() - mon.remote.at < 1500)) evalAlerts(); return; }   // tela bloqueada: sem desenhar
   const s = currentSound(), m = currentMotion();
   $('soundFill').style.width = s.toFixed(1) + '%';
@@ -1136,6 +1140,7 @@ function alarm(kind) {
   const f = $('alertFlash');
   $('alertText').textContent = a.icon + ' ' + a.title;
   f.className = kind; f.hidden = false;
+  pipFlash(kind, a.icon + ' ' + a.title);
   clearTimeout(mon.flashT); mon.flashT = setTimeout(() => f.hidden = true, kind === 'lost' ? 15000 : 10000);
   if (document.hidden) notify(a.note, a.body);
 }
@@ -1200,11 +1205,98 @@ function layoutStage() {
   const k = Math.min(W / (side ? vh : vw), H / (side ? vw : vh));
   st.style.width = vw * k + 'px'; st.style.height = vh * k + 'px';
   st.style.transform = 'translate(-50%,-50%) rotate(' + mon.rot + 'deg)';
+  if (pip.win) pipLayout();
 }
 function rotate() {
   mon.rot = (mon.rot + 90) % 360; store.set('rot', String(mon.rot)); layoutStage();
 }
 $('rotBtn').onclick = rotate; $('rotBtn2').onclick = rotate;
+
+/* ---------- Mini janela (Picture-in-Picture com bateria, som e movimento) ---------- */
+const pip = { win: null, video: null, e: {}, flashT: 0 };
+const PIP_CSS = `
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  #pstage{position:relative;flex:1;min-height:0;overflow:hidden;background:#000}
+  #pvid{position:absolute;left:50%;top:50%;display:block;background:#000;object-fit:fill}
+  #pflash{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;text-align:center;
+    font-weight:800;font-size:1.15rem;padding:10px;cursor:pointer}
+  #pflash.cry{background:rgba(220,70,70,.88)}#pflash.motion{background:rgba(30,120,170,.88)}
+  #pflash.lost{background:rgba(251,191,36,.92);color:#1b1607}
+  #pflash span{animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.55}}
+  #pfoot{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:rgba(15,18,32,.96)}
+  #prow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  #prow .sp{flex:1}
+  #pclock{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+  .meterline .val{width:42px}
+`;
+function pipSupported() { return 'documentPictureInPicture' in window; }
+
+async function pipToggle() {
+  if (pip.win) { try { pip.win.close(); } catch (e) {} return; }
+  if (!pipSupported()) { toast('Este navegador não tem a mini janela. Use o Chrome ou o Edge.', 5000); return; }
+  let w;
+  try { w = await documentPictureInPicture.requestWindow({ width: 340, height: 460 }); }
+  catch (e) { console.warn('pip', e); toast('Não consegui abrir a mini janela.'); return; }
+  const d = w.document;
+  for (const st of document.querySelectorAll('style')) d.head.appendChild(st.cloneNode(true));   // mesmas cores e medidores
+  const extra = d.createElement('style'); extra.textContent = PIP_CSS; d.head.appendChild(extra);
+  d.title = 'Babá da Maya';
+  d.body.innerHTML = `
+    <div id="pstage"><video id="pvid" autoplay playsinline muted></video><div id="pflash" hidden></div></div>
+    <div id="pfoot">
+      <div id="prow"><span id="pstat" class="pill">…</span><span id="pbat" class="pill" hidden></span><span class="sp"></span><span id="pclock"></span></div>
+      <div class="meterline" id="psl"><span class="lbl" title="Som do quarto">🔊</span><div class="meter"><div class="fill" id="psf"></div><div class="thr" id="pst"></div></div><span class="val" id="psv"></span></div>
+      <div class="meterline" id="pml"><span class="lbl" title="Movimento no berço">👶</span><div class="meter"><div class="fill motion" id="pmf"></div><div class="thr" id="pmt"></div></div><span class="val" id="pmv"></span></div>
+    </div>`;
+  const g = id => d.getElementById(id);
+  pip.win = w; pip.video = g('pvid');
+  pip.e = { stat: g('pstat'), bat: g('pbat'), clock: g('pclock'), sl: g('psl'), ml: g('pml'), sf: g('psf'), mf: g('pmf'),
+            st: g('pst'), mt: g('pmt'), sv: g('psv'), mv: g('pmv'), flash: g('pflash'), foot: g('pfoot') };
+  pip.video.muted = true;                                  // o som continua saindo da janela principal
+  pip.video.srcObject = $('remoteVideo').srcObject;
+  pip.video.play().catch(() => {});
+  pip.video.addEventListener('loadedmetadata', pipLayout);
+  pip.video.addEventListener('resize', pipLayout);
+  w.addEventListener('resize', pipLayout);
+  g('pflash').onclick = () => { pip.e.flash.hidden = true; };
+  w.addEventListener('pagehide', () => { pip.win = null; clearTimeout(pip.flashT); $('pipBtn').classList.remove('on'); });
+  $('pipBtn').classList.add('on');
+  pipLayout(); pipUpdate();
+}
+
+function pipLayout() {
+  if (!pip.win) return;
+  const v = pip.video, vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+  const side = mon.rot % 180 !== 0;
+  const W = pip.win.innerWidth, H = Math.max(40, pip.win.innerHeight - pip.e.foot.offsetHeight);
+  const k = Math.min(W / (side ? vh : vw), H / (side ? vw : vh));
+  v.style.width = vw * k + 'px'; v.style.height = vh * k + 'px';
+  v.style.transform = 'translate(-50%,-50%) rotate(' + mon.rot + 'deg)';
+}
+
+function pipUpdate() {
+  if (!pip.win) return;
+  const e = pip.e, s = currentSound(), m = currentMotion();
+  e.stat.textContent = $('monStatus').textContent; e.stat.className = $('monStatus').className;
+  const b = $('camBattery'); e.bat.hidden = b.hidden; e.bat.textContent = b.textContent; e.bat.className = b.className;
+  e.clock.textContent = $('clock').textContent;
+  e.sf.style.width = s.toFixed(1) + '%'; e.sf.classList.toggle('hot', s > soundThr());
+  e.mf.style.width = (m || 0) + '%'; e.mf.classList.toggle('hot', m != null && m > motionThr());
+  e.st.style.left = soundThr() + '%'; e.mt.style.left = motionThr() + '%';
+  e.sl.classList.toggle('off', !$('soundOn').checked); e.ml.classList.toggle('off', !$('motionOn').checked);
+  e.sv.textContent = Math.round(s) + '%'; e.mv.textContent = m == null ? '—' : Math.round(m) + '%';
+  if (pip.video.srcObject !== $('remoteVideo').srcObject) pip.video.srcObject = $('remoteVideo').srcObject;
+}
+
+function pipFlash(kind, text) {
+  if (!pip.win) return;
+  const f = pip.e.flash; f.className = kind; f.innerHTML = '<span></span>'; f.firstChild.textContent = text; f.hidden = false;
+  clearTimeout(pip.flashT); pip.flashT = setTimeout(() => { f.hidden = true; }, kind === 'lost' ? 15000 : 10000);
+}
+$('pipBtn').hidden = !pipSupported();
+$('pipBtn').onclick = pipToggle;
 
 // converte um toque na tela pra posição (0–1) dentro da imagem, considerando o giro
 function toImage(x, y) {
