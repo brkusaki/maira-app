@@ -35,7 +35,7 @@ const salvar = (semEnviar) => { localStorage.setItem(LS, JSON.stringify(S)); age
 // Configurações deste celular (não sincronizam)
 const DEV = (() => { try { return JSON.parse(localStorage.getItem('maira:dev')) || {}; } catch { return {}; } })();
 DEV.id = DEV.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
-DEV.alarmes = Object.assign({ mamada: S.cfg.lembreteMamada !== false, repetir: true, mamadaInsistir: true, fralda: true, fraldaHoras: 3, fraldaNoite: false, remedios: true }, DEV.alarmes || {});
+DEV.alarmes = Object.assign({ mamada: S.cfg.lembreteMamada !== false, repetir: true, mamadaInsistir: true, fralda: true, fraldaHoras: 3, fraldaNoite: false, remedios: true, mamou: true, mamouMin: 20 }, DEV.alarmes || {});
 DEV.adiado = DEV.adiado || {};
 const salvarDev = () => { try { localStorage.setItem('maira:dev', JSON.stringify(DEV)); } catch {} };
 salvarDev();
@@ -110,17 +110,18 @@ let NATIVO_BUILD = 0;
 const temSomAlarme = () => NATIVO_BUILD >= 14; // APK com res/raw/alarme.wav
 const temAlarmeReal = () => NATIVO_BUILD >= 16; // APK com o plugin ajustado (canal de alarme, repetir)
 const canalAlarme = (repetir) => temAlarmeReal() ? ((repetir ?? DEV.alarmes.repetir) ? 'alarmeloop' : 'alarme3') : temSomAlarme() ? 'alarme2' : 'maira';
-const IDS_ALARME = [1, 2, 3, 10, 11];
+const IDS_ALARME = [1, 2, 3, 4, 5, 10, 11];
 // Despertador nativo (toca no silencioso, como o app de relógio) — APK v18+
 const DESP = NATIVO && CAP.isPluginAvailable && CAP.isPluginAvailable('Despertador') ? (CAP.Plugins.Despertador || CAP.registerPlugin('Despertador')) : null;
 const BOTOES = {
+  MAMOU: [{ id: 'terminou', titulo: 'Já terminou' }, { id: 'mamando', titulo: 'Ainda mamando' }],
   MAMADA: [{ id: 'iniciar', titulo: 'Começou a mamar' }, { id: 'adiar', titulo: 'Adiar 15 min' }],
   FRALDA: [{ id: 'xixi', titulo: 'Xixi' }, { id: 'coco', titulo: 'Cocô' }, { id: 'seca', titulo: 'Estava seca' }],
   REMEDIO: [{ id: 'tomei', titulo: 'Tomei' }, { id: 'adiarRem', titulo: 'Adiar 15 min' }],
 };
 const TIPO_SOM = { MAMADA: 'mamada', FRALDA: 'fralda', REMEDIO: 'remedio' };
 const somPara = acao => ((DEV.alarmes.sons || {})[TIPO_SOM[acao]] || {}).uri || '';
-const paraDesp = n => ({ id: n.id, at: Math.round(n.at), titulo: n.title, texto: n.body, som: somPara(n.acao), repetir: n.acao === 'REMEDIO' ? false : !!DEV.alarmes.repetir, botoes: BOTOES[n.acao] || [], extra: JSON.stringify(Object.assign({ tab: n.tab, sub: n.sub }, n.extra || {})) });
+const paraDesp = n => ({ id: n.id, at: Math.round(n.at), titulo: n.title, texto: n.body, som: n.acao === 'MAMOU' ? 'android.resource://br.com.bruno.mairamaya/raw/alarme_harpa' : somPara(n.acao), repetir: n.acao === 'REMEDIO' || n.acao === 'MAMOU' ? false : !!DEV.alarmes.repetir, botoes: BOTOES[n.acao] || [], extra: JSON.stringify(Object.assign({ tab: n.tab, sub: n.sub }, n.extra || {})) });
 if (DESP) DESP.addListener('acao', e => { let x = {}; try { x = JSON.parse(e.extra || '{}'); } catch {} acaoNotif({ actionId: e.acao, notification: { id: e.id, extra: x } }); });
 async function calarAlarmes(ids) {
   if (DESP) DESP.parar().catch(() => {});
@@ -140,6 +141,7 @@ const N = {
       try { await LN.createChannel({ id: 'alarme3', name: 'Alarmes (tocam uma vez)', description: 'Toca como alarme, mesmo no silencioso', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
     } else if (temSomAlarme()) try { await LN.createChannel({ id: 'alarme2', name: 'Alarmes (mamada, fralda, remédios)', description: 'Toca com som de alarme', importance: 5, visibility: 1, vibration: true, sound: 'alarme.wav', lights: true, lightColor: '#E0708A' }); } catch {}
     try { await LN.registerActionTypes({ types: [
+      { id: 'MAMOU', actions: [{ id: 'terminou', title: 'Já terminou' }, { id: 'mamando', title: 'Ainda mamando' }] },
       { id: 'MAMADA', actions: [{ id: 'iniciar', title: 'Começou a mamar' }, { id: 'adiar', title: 'Adiar 15 min' }] },
       { id: 'FRALDA', actions: [{ id: 'xixi', title: 'Xixi' }, { id: 'coco', title: 'Cocô' }, { id: 'seca', title: 'Estava seca' }] },
       { id: 'REMEDIO', actions: [{ id: 'tomei', title: 'Tomei' }, { id: 'adiarRem', title: 'Adiar 15 min' }] },
@@ -188,10 +190,13 @@ const N = {
 function acaoNotif(e) {
   const n = (e && e.notification) || {}, x = n.extra || {}, a = e && e.actionId;
   calarAlarmes(n.id != null ? IDS_ALARME.concat([n.id]) : null);
+  autoEncerrar();
   if (a === 'iniciar') {
-    if (!S.ativo.mamada) { const u = ultimos(S.mam)[0]; const l = u && u.tipo === 'peito' ? (u.ladoFim === 'E' ? 'D' : 'E') : 'E'; S.ativo.mamada = { ini: Date.now(), lado: l, ladoIni: l, desde: Date.now(), segE: 0, segD: 0 }; salvar(); }
+    if (!S.ativo.mamada) { const u = ultimos(S.mam)[0]; iniciarMamada(u && u.tipo === 'peito' ? (u.ladoFim === 'E' ? 'D' : 'E') : 'E'); }
     return ir('maya', 'mamadas');
   }
+  if (a === 'terminou') { ir('maya', 'mamadas'); if (!S.ativo.mamada) return toast('Essa mamada já foi salva'); terminarMamada(); return; }
+  if (a === 'mamando') { if (S.ativo.mamada) { S.ativo.mamada.aviso = Date.now() + 10 * MIN; salvar(); render(); } return toast('Ok! Pergunto de novo em 10 minutos'); }
   if (a === 'adiar') { const u = ultimos(S.mam)[0]; DEV.adiado.mamada = { ate: Date.now() + 15 * MIN, base: u && u.id }; salvarDev(); agendarDepois(); return toast('Vou lembrar de novo em 15 minutos'); }
   if (a === 'xixi' || a === 'coco') { S.fr.push({ id: uid(), t: Date.now(), xixi: a === 'xixi', coco: a === 'coco' }); salvar(); render(); return toast('Fralda anotada 👍'); }
   if (a === 'seca') { DEV.conferida = Date.now(); salvarDev(); agendarDepois(); return toast('Ok! Confiro de novo mais tarde'); }
@@ -206,8 +211,10 @@ function listaNotificacoes() {
   // Alarme de mamada
   const AL = DEV.alarmes;
   if (nascida() && AL.mamada) {
-    const u = ultimos(S.mam)[0];
-    if (u && !S.ativo.mamada) {
+    // Com mamada aberta (ou esquecida aberta), o próximo alarme já conta a partir do começo dela
+    const am = S.ativo.mamada;
+    const u = am ? { id: 'aberta' + am.ini, ini: am.ini, tipo: 'peito', ladoFim: am.lado } : ultimos(S.mam)[0];
+    if (u) {
       const prox = u.tipo === 'peito' ? (u.ladoFim === 'E' ? 'D' : 'E') : '';
       const ad = DEV.adiado.mamada; let at = u.ini + cfg.intervaloMamada * MIN;
       if (ad && ad.base === u.id && ad.ate > at) at = ad.ate;
@@ -216,6 +223,13 @@ function listaNotificacoes() {
       L.push(Object.assign({ id: 1, k: 'mamada', at, title: `Hora da mamada da ${cfg.bebe} 🍼`, body }, base));
       if (AL.mamadaInsistir) { L.push(Object.assign({ id: 2, at: at + 5 * MIN, title: `Já começou a mamada? 🍼`, body }, base)); L.push(Object.assign({ id: 3, at: at + 10 * MIN, title: `Lembrete: mamada da ${cfg.bebe} 🍼`, body }, base)); }
     }
+  }
+  // "Terminou a mamada?" (a tela apagou e ficou contando)
+  if (nascida() && AL.mamou && S.ativo.mamada) {
+    const am = S.ativo.mamada, at = avisoMamada(am);
+    const base = { tab: 'maya', sub: 'mamadas', canal: canalAlarme(false), acao: 'MAMOU', title: 'Terminou a mamada? 🤱', body: `Começou às ${hora(am.ini)}. Toque em "Já terminou" para salvar.` };
+    L.push(Object.assign({ id: 4, at }, base));
+    L.push(Object.assign({ id: 5, at: at + 5 * MIN }, base));
   }
   // Alarme de conferir fralda
   if (nascida() && AL.fralda) {
@@ -302,6 +316,119 @@ function alarmeRem(r, u) {
 let filaNotif = Promise.resolve();
 function agendarDepois() { clearTimeout(agendarDepois.t); agendarDepois.t = setTimeout(() => { filaNotif = filaNotif.then(() => N.substituir(listaNotificacoes())); }, 600); }
 
+/* ---------------- Mamada: começar, terminar e fechar a esquecida ---------------- */
+const avisoMamada = a => a.aviso || a.ini + (DEV.alarmes.mamouMin || 20) * MIN;
+function encerrarSono() {
+  const ini = S.ativo.sono; if (!ini) return false;
+  if (Date.now() - ini >= 5 * MIN) S.sono.push({ id: uid(), ini, fim: Date.now() });
+  delete S.ativo.sono; return true;
+}
+function iniciarMamada(lado) {
+  const acordou = encerrarSono(); // se vai mamar, acordou
+  S.ativo.mamada = { ini: Date.now(), lado, ladoIni: lado, desde: Date.now(), segE: 0, segD: 0 };
+  salvar(); if (acordou) toast('Anotei também que ela acordou ☀️');
+}
+function terminarMamada() {
+  const a = S.ativo.mamada; if (!a) return;
+  acumula(a); S.mam.push({ id: uid(), tipo: 'peito', ini: a.ini, fim: Date.now(), segE: a.segE, segD: a.segD, ladoIni: a.ladoIni, ladoFim: a.lado });
+  delete S.ativo.mamada; salvar(); render(); depoisDaMamada(a.ini);
+}
+// Ninguém respondeu: fecha sozinho, contando só até a hora do aviso
+function autoEncerrar() {
+  const reais = new Set(S.mam.filter(m => !m.auto).map(m => m.ini)); // o que alguém marcou vale mais
+  if (S.mam.some(m => m.auto && reais.has(m.ini))) { S.mam = S.mam.filter(m => !(m.auto && reais.has(m.ini))); salvar(); }
+  const a = S.ativo.mamada; if (!a || !DEV.alarmes.mamou) return;
+  const limite = Math.max(avisoMamada(a), (a.desde || 0) + 5 * MIN);
+  if (Date.now() < limite + 25 * MIN) return;
+  if (DEV.familia && !SY.pronto && Date.now() - a.ini < 3 * H) return; // espera o outro celular contar o que houve
+  const fim = a.desde ? limite : a.ini + a.segE + a.segD;
+  if (a.desde) a['seg' + a.lado] += limite - a.desde;
+  if (!reais.has(a.ini)) S.mam.push({ id: 'auto' + a.ini.toString(36), auto: true, tipo: 'peito', ini: a.ini, fim, segE: a.segE, segD: a.segD, ladoIni: a.ladoIni, ladoFim: a.lado });
+  delete S.ativo.mamada; salvar();
+  toast('A mamada ficou aberta, então salvei sozinho. Toque no histórico para corrigir.', 6000);
+}
+// Aproveita que o celular já está na mão: fralda e sono com um toque
+let DEPOIS = {};
+function depoisDaMamada(ini) { DEPOIS = { ini }; desenharDepois(); }
+function desenharDepois() {
+  const fr = (k, emoji, nome) => `<button class="btn ${DEPOIS.fr === k ? '' : 'sec'} op-depois" data-a="dpFralda" data-k="${k}"><span>${emoji}</span>${nome}</button>`;
+  modal(`<h2>Mamada salva 🍼</h2>${DEV.alarmes.mamada ? `<p class="mute" style="margin-top:-8px">Próximo alarme às ${hora(DEPOIS.ini + cfg.intervaloMamada * MIN)}</p>` : ''}
+    <label>Trocou a fralda?</label><div class="grade3">${fr('xixi', '💧', 'Xixi')}${fr('coco', '💩', 'Cocô')}${fr('ambos', '💧💩', 'Os dois')}</div>
+    <label>E agora?</label><button class="btn bloco ${S.ativo.sono ? '' : 'sec'}" style="min-height:64px" data-a="dpSono">😴 ${S.ativo.sono ? 'Dormindo, marcado ✓' : esc(cfg.bebe) + ' dormiu'}</button>
+    <button class="btn sec bloco" style="margin-top:14px" data-a="dpPronto">Pronto</button>`);
+}
+
+/* ---------------- Fotos da Maya (capa do início) ---------------- */
+const FOTOS_K = 'maira:fotos';
+let FOTOS = (() => { try { return JSON.parse(localStorage.getItem(FOTOS_K)) || []; } catch { return []; } })();
+const FOTO_SRC = {};
+let CAPA_I = 0;
+const salvarFotos = () => localStorage.setItem(FOTOS_K, JSON.stringify(FOTOS));
+const fotosVivas = () => FOTOS.filter(f => !f.del && FOTO_SRC[f.id]).sort((a, b) => a.t - b.t);
+async function carregarFotos() {
+  for (const f of FOTOS) if (!f.del) { try { const src = await MDB.get('foto:' + f.id); if (src) FOTO_SRC[f.id] = src; } catch {} }
+  if (fotosVivas().length) render();
+}
+const paraDataURL = blob => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => erro(r.error); r.readAsDataURL(blob); });
+async function adicionarFotos(files) {
+  let n = 0;
+  for (const file of files) {
+    try {
+      // reduzida o bastante para caber num registro da sincronização (limite de 1 MB)
+      let { blob } = await reduzirFoto(file, 1080, 0.8);
+      if (blob.size > 600e3) ({ blob } = await reduzirFoto(file, 800, 0.7));
+      const id = uid(), src = await paraDataURL(blob);
+      await MDB.put('foto:' + id, src); FOTO_SRC[id] = src; FOTOS.push({ id, t: Date.now() + n, pend: true }); n++;
+    } catch (e) { console.warn(e); toast('Não consegui abrir uma das fotos'); }
+  }
+  salvarFotos(); enviarFotos(); return n;
+}
+function abrirFotos() {
+  const l = fotosVivas();
+  modal(`<h2>Fotos da ${esc(cfg.bebe)}</h2><p class="mute" style="margin-top:-8px">Elas vão trocando na tela inicial${DEV.familia ? ' dos dois celulares' : ''}.</p>
+    <div class="midia-btns" style="grid-template-columns:1fr 1fr">
+      <label class="mbtn">${ic('images')}<span>Escolher da galeria</span><input type="file" accept="image/*" multiple data-fotos="1" hidden></label>
+      <label class="mbtn">${ic('camera')}<span>Tirar foto</span><input type="file" accept="image/*" capture="environment" data-fotos="1" hidden></label></div>
+    <div class="album">${l.map(f => `<div style="background-image:url(${FOTO_SRC[f.id]})"><button data-a="fotoApagar" data-id="${f.id}" aria-label="Tirar esta foto">✕</button></div>`).join('')}</div>
+    <button class="btn bloco" style="margin-top:14px" data-a="dpPronto">Pronto</button>`);
+}
+function capaAlbum(o) {
+  const l = fotosVivas(); CAPA_I %= l.length;
+  return `<div class="capa capa-album" data-a="fotosAbrir"><div class="quadro on" style="background-image:url(${FOTO_SRC[l[CAPA_I].id]})"></div><div class="quadro"></div>
+  <span class="capa-btn">${ic('images')}</span>
+  <div class="txt"><div class="rotulo">${o.rotulo}</div><div class="linha-capa">${o.linha}</div><div class="grande">${o.grande}</div><div class="sub">${o.sub}</div><div class="rodape-capa">${o.rodape}</div></div></div>`;
+}
+setInterval(() => {
+  const el = $('.capa-album'), l = fotosVivas(); if (!el || l.length < 2 || document.hidden) return;
+  CAPA_I = (CAPA_I + 1) % l.length;
+  const [a, b] = $$('.quadro', el); const sai = a.classList.contains('on') ? a : b, entra = sai === a ? b : a;
+  entra.style.backgroundImage = `url(${FOTO_SRC[l[CAPA_I].id]})`; entra.classList.add('on'); sai.classList.remove('on');
+}, 6000);
+// Sincronização das fotos: registros sem "k"/"v", que versões antigas do app simplesmente ignoram
+function enviarFotos() {
+  if (!SY.db || !DEV.familia || !window.FB) return;
+  for (const f of FOTOS.filter(f => f.pend)) {
+    FB.setDoc(FB.doc(SY.db, 'familias', DEV.familia, 'r', 'foto-' + f.id), { tipo: 'foto', id: f.id, t: f.t, del: !!f.del, img: f.del ? null : FOTO_SRC[f.id] || null, ts: FB.serverTimestamp(), dev: DEV.id })
+      .then(() => { delete f.pend; salvarFotos(); }).catch(e => console.warn('foto', e));
+  }
+}
+function ouvirFotos() {
+  if (SY.unsubFotos) SY.unsubFotos();
+  const q = FB.query(FB.collection(SY.db, 'familias', DEV.familia, 'r'), FB.where('tipo', '==', 'foto'));
+  SY.unsubFotos = FB.onSnapshot(q, async snap => {
+    let mudou = false;
+    for (const ch of snap.docChanges()) {
+      if (ch.type === 'removed' || ch.doc.metadata.hasPendingWrites) continue;
+      const d = ch.doc.data(); let f = FOTOS.find(x => x.id === d.id);
+      if (d.del) { if (f && !f.del) { f.del = true; delete f.pend; delete FOTO_SRC[d.id]; MDB.del('foto:' + d.id).catch(() => {}); mudou = true; } continue; }
+      if (f || !d.img) continue;
+      FOTOS.push(f = { id: d.id, t: d.t }); FOTO_SRC[d.id] = d.img; await MDB.put('foto:' + d.id, d.img); mudou = true;
+    }
+    if (mudou) { salvarFotos(); renderSeguro(); }
+  }, e => console.warn('fotos', e));
+  enviarFotos();
+}
+
 /* ---------------- Atualização automática ---------------- */
 const SITE = 'https://brkusaki.github.io/maira-app/';
 const VERSAO = window.VERSAO || 0;
@@ -386,7 +513,7 @@ async function syncIniciar() {
       if (!mem.includes(u.uid)) { await FB.updateDoc(ref, { membros: FB.arrayUnion(u.uid) }); mem.push(u.uid); }
       SY.membros = mem.length; DEV.membroOk = true; salvarDev();
     } catch (e) { if (!DEV.membroOk) throw e; }
-    ouvir(); empurrar();
+    ouvir(); empurrar(); ouvirFotos();
   } catch (e) { SY.st = 'erro'; SY.erro = (e && e.message) || String(e); console.warn('sync', e); }
   statusSync();
 }
@@ -402,7 +529,7 @@ function ouvir() {
       if (ch.type === 'removed' || ch.doc.metadata.hasPendingWrites) continue;
       const d = ch.doc.data();
       if (d.ts) ts = maiorTs(ts, { s: d.ts.seconds, n: d.ts.nanoseconds });
-      if (d.dev === DEV.id) continue;
+      if (d.dev === DEV.id || d.tipo === 'foto') continue;
       const novo = d.del ? undefined : d.v;
       if (SY.cache[d.k] === novo) continue;
       try { aplicar(d.k, novo === undefined ? null : JSON.parse(novo)); } catch { continue; }
@@ -412,6 +539,7 @@ function ouvir() {
     if (ts !== DEV.lastTs) { DEV.lastTs = ts; salvarDev(); }
     if (mudou) { salvarCache(); salvar(true); renderSeguro(); }
     SY.st = snap.metadata.fromCache ? 'offline' : 'ok'; SY.erro = ''; statusSync();
+    if (!snap.metadata.fromCache && !SY.pronto) { SY.pronto = true; if (S.ativo.mamada) renderSeguro(); }
   }, e => { SY.st = 'erro'; SY.erro = e.message; statusSync(); });
 }
 let tEmpurrar = 0;
@@ -439,6 +567,7 @@ async function criarFamilia(nome) {
   const u = await usuarioFB(); const fid = codigoNovo();
   await FB.setDoc(FB.doc(SY.db, 'familias', fid), { membros: [u.uid], criada: FB.serverTimestamp() });
   Object.assign(DEV, { familia: fid, nome, membroOk: true, lastTs: null }); SY.cache = {}; salvarCache(); salvarDev();
+  FOTOS.forEach(f => f.pend = true); salvarFotos();
   await syncIniciar();
 }
 async function entrarFamilia(cod, nome) {
@@ -459,9 +588,10 @@ async function entrarFamilia(cod, nome) {
   for (const [k, v] of Object.entries(remoto)) { try { aplicar(k, JSON.parse(v)); } catch {} }
   SY.cache = Object.assign({}, remoto);
   Object.assign(DEV, { familia: fid, nome, membroOk: true, lastTs: ts }); salvarCache(); salvarDev(); salvar(true);
+  FOTOS.forEach(f => f.pend = true); salvarFotos();
   await syncIniciar();
 }
-function sairFamilia() { if (SY.unsub) SY.unsub(); SY.unsub = null; Object.assign(DEV, { familia: '', membroOk: false, lastTs: null }); SY.cache = {}; SY.st = 'off'; salvarCache(); salvarDev(); }
+function sairFamilia() { if (SY.unsub) SY.unsub(); if (SY.unsubFotos) SY.unsubFotos(); SY.unsub = SY.unsubFotos = null; SY.pronto = false; Object.assign(DEV, { familia: '', membroOk: false, lastTs: null }); SY.cache = {}; SY.st = 'off'; salvarCache(); salvarDev(); }
 function statusSync() { const el = $('#syncStatus'); if (el) el.innerHTML = textoStatusSync(); }
 function textoStatusSync() {
   if (!DEV.familia) return '';
@@ -493,6 +623,8 @@ function cardAlarmes() {
   <label style="margin-top:4px">Intervalo entre mamadas (minutos, contando do início da última)</label><input type="number" inputmode="numeric" data-cfg="intervaloMamada" value="${cfg.intervaloMamada}">
   <label class="check"><input type="checkbox" data-al="repetir" ${a.repetir ? 'checked' : ''}><span class="t"><b>Tocar até alguém mexer</b> (como despertador, no máximo 4 min). Desmarcado: toca uma vez.</span></label>
   <label class="check"><input type="checkbox" data-al="mamadaInsistir" ${a.mamadaInsistir ? 'checked' : ''}><span class="t">Insistir: tocar de novo em 5 e 10 minutos se ninguém começar a mamada</span></label>
+  <label class="check"><input type="checkbox" data-al="mamou" ${a.mamou ? 'checked' : ''}><span class="t"><b>Terminou a mamada?</b> · se ficar aberta, toca um aviso suave. Sem resposta, salva sozinho 25 min depois.</span></label>
+  <div class="chips" style="margin:6px 0 4px">${[15, 20, 30, 40].map(m => `<button class="chip ${a.mamouMin === m ? 'on' : ''}" data-a="alMamouMin" data-m="${m}">avisar com ${m} min</button>`).join('')}</div>
   <label class="check"><input type="checkbox" data-al="fralda" ${a.fralda ? 'checked' : ''}><span class="t"><b>Conferir fralda</b> · tocar quando passar esse tempo desde a última troca</span></label>
   <div class="chips" style="margin:6px 0 4px">${[2, 3, 4].map(h => `<button class="chip ${a.fraldaHoras === h ? 'on' : ''}" data-a="alFraldaH" data-h="${h}">a cada ${h}h</button>`).join('')}</div>
   <label class="check"><input type="checkbox" data-al="fraldaNoite" ${a.fraldaNoite ? 'checked' : ''}><span class="t">Fralda também de madrugada (23h às 6h)</span></label>
@@ -544,6 +676,7 @@ function fotoFundo() { try { return localStorage.getItem('maira:fundo') || (cfg.
 const fotoPropria = () => { try { return !!localStorage.getItem('maira:fundo'); } catch { return false; } };
 
 function render() {
+  autoEncerrar();
   tema();
   $('#saudacao').textContent = `${saudacao()}, ${DEV.nome || cfg.mae}`;
   const g = gestacao();
@@ -575,7 +708,7 @@ function vInicio() {
   let h = cardAtualizacao();
   const g = gestacao();
   if (S.ativo.contr) h += banner('timer', 'alerta', 'Contração em andamento', S.ativo.contr, 'data-a="ir" data-tab="parto" data-sub="contr"');
-  if (S.ativo.mamada) { const a = S.ativo.mamada; h += `<button class="card linha entre" data-a="ir" data-tab="maya" data-sub="mamadas"><span class="linha"><i class="bolha b-rosa">${ic('milk')}</i><b>${a.desde ? 'Mamando · ' + ladoNome(a.lado) : 'Mamada pausada'}</b></span><b class="num" ${a.desde ? `data-desde="${a.desde}" data-base="${a.segE + a.segD}"` : ''}>${crono(a.segE + a.segD)}</b></button>`; }
+  if (S.ativo.mamada) { const a = S.ativo.mamada; h += `<button class="card linha entre" data-a="ir" data-tab="maya" data-sub="mamadas"><span class="linha"><i class="bolha b-rosa">${ic('milk')}</i><b>${a.desde ? 'Mamando · ' + ladoNome(a.lado) : 'Mamada pausada'}</b></span><b class="num" ${a.desde ? `data-desde="${a.desde}" data-base="${a.segE + a.segD}"` : ''}>${crono(a.segE + a.segD)}</b></button>`; h += `<button class="btn verde bloco" style="min-height:60px" data-a="mFim">${ic('check')} Terminar mamada</button>`; }
   if (S.ativo.sono) h += banner('moon', 'lilas', esc(cfg.bebe) + ' dormindo', S.ativo.sono, 'data-a="ir" data-tab="maya" data-sub="sono"');
   if (nascida() && babaGet('role')) h += `<button class="card linha entre" data-a="babaAbrir" data-modo="${babaGet('role') === 'camera' ? 'camera' : 'monitor'}"><span class="linha"><i class="bolha b-azul">${ic('video')}</i><b>${babaGet('role') === 'camera' ? 'Câmera da babá ligada' : 'Babá eletrônica ligada'}</b></span><small>abrir</small></button>`;
   if (S.ativo.chutes) h += banner('footprints', 'ouro', `Movimentos: ${S.ativo.chutes.n}/10`, S.ativo.chutes.ini, 'data-a="ir" data-tab="parto" data-sub="chutes"');
@@ -588,9 +721,10 @@ function vInicio() {
     else h += `<button class="capa" style="width:100%;text-align:left" data-a="ajustes"><div class="deco">${ic('calendar-heart')}</div><div class="rotulo">Primeiro passo</div><h2 style="margin:6px 0 2px">Coloque a data provável do parto</h2><div class="sub">Toque aqui</div></button>`;
   } else {
     const i = idadeBebe(); const n = +new Date(cfg.nasc);
-    h += capa({ rotulo: `A ${esc(cfg.bebe)} nasceu`, linha: `${new Date(n).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}, às ${hora(n)}`, grande: i.d === 0 ? 'Bem-vinda!' : i.txt,
+    const dadosCapa = { rotulo: `A ${esc(cfg.bebe)} nasceu`, linha: `${new Date(n).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}, às ${hora(n)}`, grande: i.d === 0 ? 'Bem-vinda!' : i.txt,
       sub: cfg.pesoNasc ? `${esc(cfg.pesoNasc)} g${cfg.compNasc ? ' · ' + esc(cfg.compNasc) + ' cm' : ''}` : 'de muito amor',
-      rodape: i.d < 40 ? `Dia ${i.d + 1} do resguardo da ${esc(cfg.mae)} 🌷` : `${i.d + 1}º dia de vida` });
+      rodape: i.d < 40 ? `Dia ${i.d + 1} do resguardo da ${esc(cfg.mae)} 🌷` : `${i.d + 1}º dia de vida` };
+    h += fotosVivas().length ? capaAlbum(dadosCapa) : capa(dadosCapa) + `<button class="btn sec bloco" style="margin-bottom:12px" data-a="fotosAbrir">${ic('images')} Colocar fotos da ${esc(cfg.bebe)} aqui</button>`;
   }
 
   const rec = DEV.nome === cfg.pai ? '' : recadoDoDia();
@@ -676,7 +810,8 @@ function vMamadas() {
         <button class="acao" data-a="mLado" data-l="D" style="${a.lado === 'D' ? 'border:2px solid var(--rosa)' : ''}"><i class="bolha b-rosa">${ic('heart')}</i>Direito<b class="num" ${a.lado === 'D' && a.desde ? `data-desde="${a.desde}" data-base="${a.segD}"` : ''}>${crono(segD)}</b></button>
       </div>
       <div class="grade"><button class="btn sec" data-a="mPausa">${a.desde ? ic('pause') + ' Pausar' : ic('play') + ' Continuar'}</button><button class="btn verde" data-a="mFim">${ic('check')} Terminar</button></div>
-      <button class="btn sec mini" style="margin-top:10px" data-a="mCancelar">Cancelar</button></div>`;
+      <button class="btn sec mini" style="margin-top:10px" data-a="mCancelar">Cancelar</button>
+      ${DEV.alarmes.mamou ? caixaAlarme(`Se a tela apagar, pergunto às <b>${hora(avisoMamada(a))}</b> se terminou`) : ''}</div>`;
   } else {
     const u = ultimos(S.mam)[0]; const sug = u && u.tipo === 'peito' ? (u.ladoFim === 'E' ? 'D' : 'E') : 'E';
     h += `<div class="card" style="text-align:center">
@@ -700,7 +835,7 @@ function vMamadas() {
     <div><div class="grande" style="font-size:1.5rem">${ord.length > 1 ? dur(somaInt / (ord.length - 1)) : '—'}</div><small>intervalo médio</small></div>
     <div><div class="grande" style="font-size:1.5rem">${ml ? ml + 'ml' : dur(peitoMin)}</div><small>${ml ? 'mamadeira' : 'no peito'}</small></div></div>
     <p class="mute" style="margin-top:10px">${C.mamadaDica}</p></div>`;
-  h += historico(ultimos(S.mam).slice(0, 30), m => `<span><b>${dataHora(m.ini)}</b><br><small>${m.tipo === 'peito' ? `E ${dur(m.segE || 0)} · D ${dur(m.segD || 0)} · terminou ${ladoNome(m.ladoFim)}` : 'Mamadeira ' + (m.ml || '?') + ' ml'}</small></span>`, 'mam');
+  h += historico(ultimos(S.mam).slice(0, 30), m => `<span><b>${dataHora(m.ini)}</b><br><small>${m.tipo === 'peito' ? `E ${dur(m.segE || 0)} · D ${dur(m.segD || 0)} · terminou ${ladoNome(m.ladoFim)}${m.auto ? ' · salva sozinha' : ''}` : 'Mamadeira ' + (m.ml || '?') + ' ml'}</small></span>`, 'mam');
   return h;
 }
 const EDITAVEIS = ['mam', 'fr', 'sono'];
@@ -1368,10 +1503,22 @@ const A = {
   ajustes: () => ir('mais', 'ajustes'),
   apagar: el => { if (!confirm('Apagar este registro?')) return; S[el.dataset.col] = S[el.dataset.col].filter(x => x.id !== el.dataset.id); salvar(); fecharModal(); render(); },
   // Mamadas
-  mIni: el => { S.ativo.mamada = { ini: Date.now(), lado: el.dataset.l, ladoIni: el.dataset.l, desde: Date.now(), segE: 0, segD: 0 }; vibrar(); salvar(); render(); },
+  mIni: el => { vibrar(); iniciarMamada(el.dataset.l); render(); },
   mLado: el => { const a = S.ativo.mamada; const l = el.dataset.l; if (a.lado === l) return; acumula(a); a.lado = l; a.desde = Date.now(); vibrar(); salvar(); render(); },
   mPausa: () => { const a = S.ativo.mamada; if (a.desde) { acumula(a); a.desde = null; } else a.desde = Date.now(); salvar(); render(); },
-  mFim: () => { const a = S.ativo.mamada; acumula(a); S.mam.push({ id: uid(), tipo: 'peito', ini: a.ini, fim: Date.now(), segE: a.segE, segD: a.segD, ladoIni: a.ladoIni, ladoFim: a.lado }); delete S.ativo.mamada; salvar(); render(); toast(DEV.alarmes.mamada ? `Salvo! Alarme às ${hora(a.ini + cfg.intervaloMamada * MIN)} 🍼` : 'Mamada salva 🍼'); },
+  mFim: () => { vibrar(); terminarMamada(); },
+  dpFralda: el => {
+    const k = el.dataset.k, repetiu = DEPOIS.fr === k;
+    if (DEPOIS.frId) S.fr = S.fr.filter(f => f.id !== DEPOIS.frId); // trocou de ideia: não duplica
+    DEPOIS.fr = repetiu ? '' : k; DEPOIS.frId = '';
+    if (!repetiu) { DEPOIS.frId = uid(); S.fr.push({ id: DEPOIS.frId, t: Date.now(), xixi: k !== 'coco', coco: k !== 'xixi' }); }
+    vibrar(); salvar(); render(); desenharDepois();
+  },
+  dpSono: () => { if (S.ativo.sono) delete S.ativo.sono; else S.ativo.sono = Date.now(); vibrar(); salvar(); render(); desenharDepois(); },
+  dpPronto: () => fecharModal(),
+  fotosAbrir: () => abrirFotos(),
+  fotoApagar: el => { if (!confirm('Tirar esta foto da tela inicial?')) return; const f = FOTOS.find(x => x.id === el.dataset.id); f.del = true; f.pend = true; delete FOTO_SRC[f.id]; MDB.del('foto:' + f.id).catch(() => {}); salvarFotos(); enviarFotos(); render(); abrirFotos(); },
+  alMamouMin: el => { DEV.alarmes.mamouMin = +el.dataset.m; salvarDev(); agendarDepois(); render(); },
   mCancelar: () => { if (confirm('Cancelar esta mamada sem salvar?')) { delete S.ativo.mamada; salvar(); render(); } },
   mCorrigir: () => {
     const a = S.ativo.mamada;
@@ -1397,6 +1544,7 @@ const A = {
     const ini = deInput($('#fIni').value); if (ini > Date.now() + MIN) return toast('O horário não pode ser no futuro');
     if (el.dataset.t === 'mamadeira') Object.assign(r, { tipo: 'mamadeira', ini, fim: ini + 15 * MIN, ml: +$('#fMl').value || 0 });
     else { const e = (+String($('#fE').value).replace(',', '.') || 0) * MIN, d = (+String($('#fD').value).replace(',', '.') || 0) * MIN; if (!e && !d) return toast('Coloque os minutos de pelo menos um lado'); Object.assign(r, { tipo: 'peito', ini, fim: ini + e + d, segE: e, segD: d, ladoFim: $('#fLado').value }); }
+    delete r.auto; // corrigida à mão
     if (!id) S.mam.push(r); salvar(); fecharModal(); render(); toast(id ? 'Mamada corrigida' : 'Mamada anotada 🍼');
   },
   frSalvar: el => {
@@ -1720,6 +1868,10 @@ document.addEventListener('change', e => {
   else if (el.dataset.regra) { cfg.regra[el.dataset.regra] = +el.value || cfg.regra[el.dataset.regra]; salvar(); }
   else if (el.dataset.ch) A[el.dataset.ch](el);
   else if (el.dataset.foto && el.files[0]) carregarFoto(el.files[0]);
+  else if (el.dataset.fotos && el.files.length) {
+    const files = [...el.files]; el.value = ''; toast('Guardando as fotos...', 8000);
+    adicionarFotos(files).then(n => { render(); if (!$('#modal').hidden) abrirFotos(); if (n) toast(n === 1 ? 'Foto adicionada 💛' : n + ' fotos adicionadas 💛'); });
+  }
   else if (el.dataset.midia && el.files.length) {
     const alvo = el.dataset.midia; const files = [...el.files]; el.value = ''; toast('Guardando ' + files.length + (files.length === 1 ? ' arquivo...' : ' arquivos...'), 8000);
     processarArquivos(files).then(novos => {
@@ -1811,6 +1963,7 @@ if (!NATIVO && 'serviceWorker' in navigator && location.protocol === 'https:') n
 render();
 setTimeout(() => procurarAtualizacao(), 3000);
 if (DEV.familia) syncIniciar();
+carregarFotos();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && DEV.familia) { if (!SY.unsub) syncIniciar(); else empurrar(); } });
 try { if (cfg.iniciado && !localStorage.getItem('maira:dicaSwipe')) { localStorage.setItem('maira:dicaSwipe', '1'); setTimeout(() => toast('Dica: deslize o dedo para os lados para trocar de aba 👉', 5000), 5500); } } catch {}
 try { const vv = +localStorage.getItem('maira:versaoVista') || 0; if (VERSAO && vv && VERSAO > vv) setTimeout(() => toast(`App atualizado para a versão ${VERSAO} ✨`, 4000), 800); if (VERSAO) localStorage.setItem('maira:versaoVista', VERSAO); } catch {}

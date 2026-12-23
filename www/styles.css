@@ -302,3 +302,18 @@ html.foto .som-item{background:var(--vidro);-webkit-backdrop-filter:blur(14px);b
 .alarme{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 12px;border-radius:14px;background:var(--rosa-s);color:var(--ink);font-size:.92rem}
 .alarme svg.i{width:18px;height:18px;flex:none;color:var(--rosa)}
 .alarme.off{background:var(--line);opacity:.7}
+
+/* Capa com as fotos da Maya */
+.capa.capa-album{min-height:380px;display:flex;align-items:flex-end;background:var(--rosa-s);cursor:pointer}
+.capa-album .quadro{position:absolute;inset:0;background-size:cover;background-position:center 30%;opacity:0;transition:opacity 1.2s}
+.capa-album .quadro.on{opacity:1}
+.capa-album::after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,rgba(45,12,28,.55) 40%,rgba(45,12,28,.88))}
+.capa-album .txt{position:relative;z-index:1;width:100%;text-shadow:0 1px 8px rgba(0,0,0,.45)}
+.capa-album .grande{font-size:2.1rem}
+.capa-album .rodape-capa{margin-top:4px}
+.capa-btn{position:absolute;top:14px;right:14px;z-index:1;width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.38);display:grid;place-items:center}
+.album{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px}
+.album div{aspect-ratio:1;border-radius:14px;background:var(--rosa-s) center/cover;position:relative}
+.album button{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-weight:800}
+.op-depois{flex-direction:column;gap:2px;min-height:76px;padding:8px 4px}
+.op-depois span{font-size:1.4rem}
